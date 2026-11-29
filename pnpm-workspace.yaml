@@ -29,3 +29,5 @@ auditConfig:
   # 3.0.4 anunciada publicada no npm. Remover quando o patch existir.
   ignoreGhsas:
     - GHSA-vfj7-8cjw-p6xm
+patchedDependencies:
+  '@prisma/client@7.10.0': patches/@prisma__client@7.10.0.patch
