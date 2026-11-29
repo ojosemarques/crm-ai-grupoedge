@@ -60,6 +60,7 @@ export function createWorkerBatchRunner(options: WorkerBatchRunnerOptions) {
             logger.error({
               processorKey: processor.key,
               errorName: error instanceof Error ? error.name : "UnknownError",
+              errorCode: error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined,
             }, "Processador isolado após falha no lote serverless");
             if (processed >= input.maxJobs) break;
             continue;

@@ -16,7 +16,7 @@ overrides:
   zod@4.6.1: 4.6.6
 
 patchedDependencies:
-  '@prisma/client@7.10.0': 21ea7d5abeea6bf206d90bd62ce44b84c0b1475bfe1bcf04f32b5847b5b696fb
+  '@prisma/client@7.10.0': ef9a6e851dcdb289f6c7312030d322c6f8676a52a115373b66f99a787e38a6b5
 
 importers:
 
@@ -30,7 +30,7 @@ importers:
         version: 7.10.0
       '@prisma/client':
         specifier: 7.10.0
-        version: 7.10.0(patch_hash=21ea7d5abeea6bf206d90bd62ce44b84c0b1475bfe1bcf04f32b5847b5b696fb)(prisma@7.10.0(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)
+        version: 7.10.0(patch_hash=ef9a6e851dcdb289f6c7312030d322c6f8676a52a115373b66f99a787e38a6b5)(prisma@7.10.0(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)
       '@radix-ui/react-slot':
         specifier: 1.3.3
         version: 1.3.3(@types/react@19.3.0)(react@19.3.1)
@@ -4641,7 +4641,7 @@ snapshots:
 
   '@prisma/client-runtime-utils@7.10.0': {}
 
-  '@prisma/client@7.10.0(patch_hash=21ea7d5abeea6bf206d90bd62ce44b84c0b1475bfe1bcf04f32b5847b5b696fb)(prisma@7.10.0(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)':
+  '@prisma/client@7.10.0(patch_hash=ef9a6e851dcdb289f6c7312030d322c6f8676a52a115373b66f99a787e38a6b5)(prisma@7.10.0(@types/node@22.20.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)':
     dependencies:
       '@prisma/client-runtime-utils': 7.10.0
     optionalDependencies:
