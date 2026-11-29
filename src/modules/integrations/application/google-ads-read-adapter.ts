@@ -117,7 +117,7 @@ export class GoogleAdsReadAdapter {
     if (url.origin === OAUTH_ORIGIN && url.pathname !== "/token") throw new GoogleAdsAdapterError({ classification: "CONFIGURATION", code: "GOOGLE_OAUTH_PATH_REJECTED", safeMessage: "A rota OAuth solicitada não pertence à allowlist." });
     const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await this.#fetcher(url, { ...init, redirect: "error", cache: "no-store", signal: controller.signal });
+      const response = await this.#fetcher(url, { ...init, redirect: "manual", cache: "no-store", signal: controller.signal });
       const declared = Number(response.headers.get("content-length") ?? "0");
       if (Number.isFinite(declared) && declared > GOOGLE_ADS_MAX_RESPONSE_BYTES) throw new GoogleAdsAdapterError({ classification: "INVALID_PAYLOAD", code: "GOOGLE_RESPONSE_TOO_LARGE", safeMessage: "A resposta Google excedeu o limite seguro." });
       const text = await response.text();

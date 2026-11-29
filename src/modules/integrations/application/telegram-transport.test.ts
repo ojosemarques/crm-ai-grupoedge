@@ -11,7 +11,7 @@ describe("Telegram: transporte e fronteiras", () => {
     await expect(new TelegramTransport(env.TELEGRAM_BOT_TOKEN, fetcher).send({ chatId: "12345", text: "Lead <teste>", leadUrl: "https://crm.example.test/leads/teste/historico" })).resolves.toEqual({ messageId: 100 });
     const request = fetcher.mock.calls[0]![1];
     expect(JSON.parse(request.body)).toEqual({ chat_id: "12345", text: "Lead <teste>", link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [[{ text: "Abrir lead no CRM", url: "https://crm.example.test/leads/teste/historico" }]] } });
-    expect(request.redirect).toBe("error");
+    expect(request.redirect).toBe("manual");
   });
 
   it("respeita o prazo de retry da plataforma sem incluir a resposta do provedor no erro", async () => {

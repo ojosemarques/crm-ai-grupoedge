@@ -46,7 +46,7 @@ export function createOpenDotHttpClient(options: OpenDotHttpClientOptions) {
           "X-Open-Dot-Signature": signature,
         },
         body: rawBody,
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
       });
       const raw = await response.text();

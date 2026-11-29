@@ -14,7 +14,7 @@ export class TelegramTransport {
     let response: Response;
     try {
       response = await this.fetcher(`https://api.telegram.org/bot${this.token}/sendMessage`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(8000),
+        method: "POST", headers: { "Content-Type": "application/json" }, redirect: "manual", signal: AbortSignal.timeout(8000),
         body: JSON.stringify({ chat_id: input.chatId, text: input.text, link_preview_options: { is_disabled: true },
           ...(input.leadUrl ? { reply_markup: { inline_keyboard: [[{ text: "Abrir lead no CRM", url: input.leadUrl }]] } } : {}),
         }),

@@ -57,7 +57,7 @@ export class MillionSendTransport implements EmailTransportAdapter {
         ...(command.html ? { html: command.html } : {}),
         ...(command.replyTo ? { reply_to: command.replyTo } : {}),
       }),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(this.#timeoutMs),
     });
 

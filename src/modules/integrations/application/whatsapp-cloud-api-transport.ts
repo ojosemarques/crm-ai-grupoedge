@@ -50,7 +50,7 @@ export class WhatsAppCloudApiTransport implements WhatsAppTransport {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", "X-Idempotency-Key": command.idempotencyKey },
       body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: command.recipient, type: "text", text: { preview_url: false, body: command.body } }),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(this.#timeoutMs),
     });
     const raw = await response.text();

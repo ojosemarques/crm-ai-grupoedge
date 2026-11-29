@@ -45,7 +45,7 @@ function loadConfig(environment: Environment) {
 async function downloadAudio(url: string, fetcher: typeof fetch) {
   const response = await fetcher(url, {
     headers: { Accept: "audio/mpeg", "Accept-Encoding": "identity" },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(5_000),
   });
   const size = Number(response.headers.get("content-length"));
@@ -194,7 +194,7 @@ export function createTopSendVoiceWorker(options: Options) {
       const response = await fetcher(API_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${config.token}`, Accept: "application/json" },
-        body, redirect: "error", signal: AbortSignal.timeout(10_000),
+        body, redirect: "manual", signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) return finish("FAILED", `TOPSEND_HTTP_${response.status}`);
       campaign = campaignSchema.parse(await response.json());

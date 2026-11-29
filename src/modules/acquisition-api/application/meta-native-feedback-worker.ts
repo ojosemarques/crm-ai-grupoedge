@@ -87,7 +87,7 @@ export function createMetaNativeFeedbackWorker(options: Options) {
     if (!token) return finish(false, "META_NATIVE_CONVERSION_TOKEN_MISSING");
     const event = { event_name: payload.eventName, event_id: payload.eventId, event_time: Math.floor(fact.occurredAt.getTime() / 1000), action_source: "system_generated", user_data: { lead_id: payload.metaLeadId }, custom_data: { event_source: "crm", lead_event_source: "PolitizAI CRM", ...(fact.eventType === "SALE_WON" ? { currency: "BRL", ...(fact.valueCents !== null ? { value: Number(fact.valueCents) / 100 } : {}) } : {}) } };
     try {
-      const response = await options.fetcher(`https://graph.facebook.com/${META_ADS_DEFAULT_API_VERSION}/${native.data.datasetId}/events`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ data: [event] }), signal: AbortSignal.timeout(10_000), redirect: "error" });
+      const response = await options.fetcher(`https://graph.facebook.com/${META_ADS_DEFAULT_API_VERSION}/${native.data.datasetId}/events`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ data: [event] }), signal: AbortSignal.timeout(10_000), redirect: "manual" });
       const receipt = await response.json().catch(() => null) as { events_received?: number; error?: { is_transient?: boolean; code?: number } } | null;
       if (response.ok && receipt?.events_received === 1) return finish(true, null);
       return finish(false, `META_NATIVE_CAPI_${receipt?.error?.code ?? response.status}`, response.status === 429 || response.status >= 500 || receipt?.error?.is_transient === true);

@@ -513,7 +513,7 @@ export function createConversionFeedbackService(options: Options) {
             }],
           }),
         } : {}),
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(config.requestTimeoutMs),
       });
     } catch {

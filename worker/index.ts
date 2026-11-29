@@ -26,30 +26,21 @@ function workerSecret(env: WorkerEnv): string {
   return (metaOnly ? env.CRON_SECRET : env.SERVERLESS_WORKER_SECRET)?.trim() ?? "";
 }
 
-let isolateRequests = 0;
-const isolateStartedAt = Date.now();
-
 async function fetchWithRequestDatabase(
   request: Request,
   env: WorkerEnv,
   context: WorkerContext,
 ): Promise<Response> {
-  isolateRequests += 1;
-  const requestNumber = isolateRequests;
   const [{ default: vinextWorker }, { withRequestDatabaseClient }] = await Promise.all([
     import("vinext/server/fetch-handler"),
     import("@/shared/core/database/client"),
   ]);
   const handler = vinextWorker as FetchHandler;
-  const response = await withRequestDatabaseClient(
+  return withRequestDatabaseClient(
     hyperdriveDatabaseUrl(env),
     () => handler.fetch(request, env, context),
     (promise) => context.waitUntil(promise),
   );
-  // Temporary isolate-reuse diagnostic for the production latency investigation.
-  const diagnosed = new Response(response.body, response);
-  diagnosed.headers.set("x-isolate-requests", `${requestNumber};age=${Date.now() - isolateStartedAt}`);
-  return diagnosed;
 }
 
 async function runScheduledTick(env: WorkerEnv): Promise<void> {

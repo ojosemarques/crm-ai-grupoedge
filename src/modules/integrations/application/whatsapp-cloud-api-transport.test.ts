@@ -26,6 +26,6 @@ describe("CRM-44 transporte WhatsApp", () => {
     const transport = new WhatsAppCloudApiTransport({ externalEgress: true, fetchImpl: fetcher });
     await expect(transport.sendText(command, "fixture-token")).resolves.toEqual({ externalMessageId: "wamid.fixture.001", requestId: "trace-fixture" });
     expect(String(fetcher.mock.calls[0]?.[0])).toBe("https://graph.facebook.com/v26.0/123456789/messages");
-    expect(fetcher.mock.calls[0]?.[1]?.redirect).toBe("error");
+    expect(fetcher.mock.calls[0]?.[1]?.redirect).toBe("manual");
   });
 });
