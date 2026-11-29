@@ -18,11 +18,6 @@ import { getConversionFeedbackService } from "@/modules/conversion-feedback/appl
 import { getMetaNativeFeedbackWorker } from "@/modules/acquisition-api/application/meta-native-feedback-worker";
 import { createCloserCompensationWorker } from "@/modules/finance/application/closer-compensation-worker";
 import { getPaymentWorkerService } from "@/modules/payments/application/payment-worker-service";
-import { getProspectingReleaseService } from "@/modules/prospecting/application/prospecting-release-service";
-import { getProspectingCadenceService } from "@/modules/prospecting/application/prospecting-cadence-service";
-import { getProspectingPlannerService } from "@/modules/prospecting/application/prospecting-planner-service";
-import { getProspectingReconciliationService } from "@/modules/prospecting/application/prospecting-reconciliation-service";
-import { createMillionSendProspectingWorker } from "@/modules/prospecting/application/millionsend-prospecting-worker";
 import { createMeetingParticipantEmailWorker } from "@/modules/meetings/application/meeting-participant-email-service";
 import { createTelegramLeadAlertWorker } from "@/modules/integrations/application/telegram-lead-alert-service";
 import { createTopSendVoiceWorker } from "@/modules/integrations/application/topsend-voice-service";
@@ -59,11 +54,6 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
   const emailWorker = createEmailMessageWorkerService({ ...common, transport: localEmailSinkTransport });
   const whatsappWorker = createWhatsAppWebhookWorkerService(common);
   const metaConversionWorker = getConversionFeedbackService();
-  const prospectingReleaseWorker = getProspectingReleaseService();
-  const prospectingCadenceWorker = getProspectingCadenceService();
-  const prospectingPlannerWorker = getProspectingPlannerService();
-  const prospectingReconciliationWorker = getProspectingReconciliationService();
-  const millionSendProspectingWorker = createMillionSendProspectingWorker();
   const meetingParticipantEmailWorker = createMeetingParticipantEmailWorker(common);
   const telegramLeadAlertWorker = createTelegramLeadAlertWorker(common);
   const topSendVoiceWorker = createTopSendVoiceWorker(common);
@@ -73,6 +63,8 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
     database,
     runner: createWorkerBatchRunner({
       scanDue: lifecycleScanner.scanDue,
+      // Active prospecting is paused: the CRM only works ad-sourced leads, and its
+      // reconciliation scans dominated per-tick database load.
       processors: [
         // Availability-critical Meta jobs must run before the one-job serverless batch is exhausted.
         { key: "meta-ads", processNext: getMetaAdsService().processDue },
@@ -82,14 +74,6 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
         { key: "telegram-lead-alert", processNext: telegramLeadAlertWorker.processNext },
         { key: "marketing-form-partial-lead", processNext: partialLeadWorker.processNext },
         { key: "meta-native-intake-recovery", processNext: getMetaNativeService().recoverNext },
-        { key: "millionsend-prospecting-email", processNext: millionSendProspectingWorker.processNext },
-        { key: "prospecting-reconciliation", processNext: prospectingReconciliationWorker.processNext },
-        { key: "prospecting-planner", processNext: prospectingPlannerWorker.processNext },
-        { key: "prospecting-release", processNext: async (workerId) => {
-          const result = await prospectingReleaseWorker.processNext(workerId);
-          return { status: result.processed ? result.outcome : "IDLE" };
-        } },
-        { key: "prospecting-cadence", processNext: prospectingCadenceWorker.processDue },
         { key: "payments", processNext: paymentWorker.processNext },
         { key: "closer-compensation", processNext: compensationWorker.processNext },
         { key: "calendar", processNext: calendarWorker.processNext },
