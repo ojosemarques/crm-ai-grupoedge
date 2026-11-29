@@ -67,6 +67,7 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
       // reconciliation scans dominated per-tick database load.
       processors: [
         // Availability-critical Meta jobs must run before the one-job serverless batch is exhausted.
+        { key: "meta-native-lead-poll", processNext: getMetaNativeService().pollRecentLeads },
         { key: "meta-ads", processNext: getMetaAdsService().processDue },
         { key: "meta-conversions", processNext: metaConversionWorker.processNext },
         { key: "google-calendar-key-rotation", processNext: googleCalendarKeyRotationWorker.processNext },

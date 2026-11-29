@@ -14,6 +14,10 @@ import { logger } from "@/shared/core/logging/logger";
 import { assertMetaNativeTarget } from "./meta-native-target";
 import { z } from "zod";
 
+const POLL_INTERVAL_MINUTES = 5;
+const POLL_LOOKBACK_MS = 7 * 86_400_000;
+const POLL_MAX_LEADS_PER_RUN = 15;
+
 function fail(code: string, message: string, statusCode = 422): never { throw new ApplicationError(message, { code, statusCode, expose: true }); }
 type Options = { database: PrismaClient; secrets: SecretResolver; fetcher: typeof fetch; now: () => Date; webhooks: Pick<ReturnType<typeof getAcquisitionWebhookService>, "receive"> };
 
@@ -179,7 +183,56 @@ export function createMetaNativeService(options: Options) {
       return { status: attempts >= item.maxAttempts ? "DEAD_LETTER" : "RETRY_PENDING" };
     }
   }
-  return Object.freeze({ list, sync, recoverNext });
+  // Webhook delivery from Meta is not guaranteed; polling the Page forms closes the gap
+  // through the same idempotent intake path, so leads already received are skipped.
+  async function pollRecentLeads() {
+    const now = options.now();
+    if (now.getUTCMinutes() % POLL_INTERVAL_MINUTES !== 0) return { status: "IDLE" };
+    const connections = await options.database.integrationConnection.findMany({
+      where: { providerKey: "META_LEAD_ADS", enabled: true, status: { in: ["ACTIVE_LOCAL", "CONNECTED"] }, workspace: { status: "ACTIVE", deletedAt: null } },
+      include: { workspace: { select: { slug: true } }, configVersions: { orderBy: { version: "desc" }, take: 1 }, secrets: { where: { present: true, disabledAt: null }, orderBy: { version: "desc" } } },
+    });
+    let imported = 0;
+    for (const connection of connections) {
+      const native = metaNativeConfigurationSchema.safeParse((connection.configVersions[0]?.config as Record<string, unknown> | undefined)?.metaNative);
+      if (!native.success) continue;
+      await assertMetaNativeTarget(options.secrets, connection.workspaceId, native.data);
+      const tokenRef = connection.secrets.find((item) => item.alias === "lead-enrichment-token");
+      const signingRef = connection.secrets.find((item) => item.alias === "webhook-hmac");
+      const token = tokenRef ? await options.secrets.resolve(tokenRef.referenceKey) : null;
+      const signingSecret = signingRef ? await options.secrets.resolve(signingRef.referenceKey) : null;
+      if (!token || !signingSecret) fail("META_NATIVE_CREDENTIAL_UNAVAILABLE", "Credencial nativa indisponível.", 503);
+      const floor = new Date(Math.max(now.getTime() - POLL_LOOKBACK_MS, new Date(native.data.importFrom).getTime()));
+      const forms = await graphList(`${native.data.pageId}/leadgen_forms`, token, { fields: "id,status,page_id" }, signingSecret);
+      const candidates: { id: string; formId: string; at: Date }[] = [];
+      for (const form of forms) {
+        if (String(form.page_id) !== native.data.pageId) continue;
+        const formId = metaIdSchema.parse(String(form.id));
+        const leads = await graphList(`${formId}/leads`, token, { fields: "id,created_time,form_id", filtering: JSON.stringify([{ field: "time_created", operator: "GREATER_THAN", value: Math.floor(floor.getTime() / 1000) - 1 }]) }, signingSecret);
+        for (const lead of leads) {
+          const at = new Date(String(lead.created_time));
+          const id = metaIdSchema.safeParse(String(lead.id));
+          if (!id.success || String(lead.form_id) !== formId || !Number.isFinite(at.getTime()) || at < floor) continue;
+          candidates.push({ id: id.data, formId, at });
+        }
+      }
+      if (candidates.length === 0) continue;
+      const known = new Set((await options.database.webhookInbox.findMany({
+        where: { workspaceId: connection.workspaceId, connectionId: connection.id, providerEventId: { in: candidates.map((item) => item.id) } },
+        select: { providerEventId: true },
+      })).map((row) => row.providerEventId));
+      const missing = candidates.filter((item) => !known.has(item.id)).sort((left, right) => left.at.getTime() - right.at.getTime()).slice(0, POLL_MAX_LEADS_PER_RUN - imported);
+      for (const lead of missing) {
+        const rawBody = canonicalJson({ object: "page", entry: [{ id: native.data.pageId, changes: [{ field: "leadgen", value: { page_id: native.data.pageId, form_id: lead.formId, leadgen_id: lead.id, created_time: Math.floor(lead.at.getTime() / 1000) } }] }] });
+        await options.webhooks.receive({ workspaceSlug: connection.workspace.slug, connectionKey: connection.key, rawBody, headers: { signature: `sha256=${createHmac("sha256", signingSecret).update(rawBody).digest("hex")}` } });
+        imported++;
+      }
+      if (missing.length > 0) logger.info({ event: "meta_native.poll_imported", connectionId: connection.id, imported: missing.length, pending: candidates.length - known.size - missing.length }, "Leads nativos Meta recuperados por consulta periódica.");
+      if (imported >= POLL_MAX_LEADS_PER_RUN) break;
+    }
+    return { status: imported > 0 ? "POLL_IMPORTED" : "IDLE" };
+  }
+  return Object.freeze({ list, sync, recoverNext, pollRecentLeads });
 }
 let singleton: ReturnType<typeof createMetaNativeService> | undefined;
 export function getMetaNativeService() { singleton ??= createMetaNativeService({ database: getDatabaseClient(), secrets: environmentSecretResolver, fetcher: fetch, now: () => new Date(), webhooks: getAcquisitionWebhookService() }); return singleton; }
