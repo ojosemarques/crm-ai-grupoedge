@@ -14899,6 +14899,7 @@ model CommercialMetricFact {
   @@index([workspaceId, cadenceStepKey, occurredAt])
   @@index([workspaceId, sourceEntityType, sourceEntityId])
   @@index([workspaceId, stateCode, municipality, occurredAt])
+  @@index([workspaceId, correctionOfFactId])
   @@map("commercial_metric_facts")
 }
 

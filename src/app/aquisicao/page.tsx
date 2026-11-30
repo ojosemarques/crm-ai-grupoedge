@@ -22,17 +22,23 @@ export default async function AcquisitionPage({ searchParams }: Readonly<{ searc
     const value = query[name];
     if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) query[name] = workspaceDayRange(value, workspace.timeZone)[boundary].toISOString();
   }
+  // Resolve the period once so the three panels can load in parallel instead of as a waterfall.
+  query.periodEnd ??= new Date().toISOString();
+  query.periodStart ??= new Date(new Date(query.periodEnd).getTime() - 30 * 86_400_000).toISOString();
+  const period = { periodStart: query.periodStart, periodEnd: query.periodEnd };
+  const optional = <T,>(load: Promise<T>) => load.catch((error: unknown) => {
+    if (error instanceof AccessDeniedError) return null;
+    throw error;
+  });
   let screen;
-  let media = null;
-  let strategy = null;
+  let media;
+  let strategy;
   try {
-    screen = await getMarketingAttributionService().getScreen(context, query);
-    try {
-      media = await getMediaPerformanceService().getScreen(context, { periodStart: screen.period.start, periodEnd: screen.period.end });
-      strategy = await getStrategyFunnelService().screen(context, { periodStart: media.period.start, periodEnd: media.period.end });
-    } catch (error) {
-      if (!(error instanceof AccessDeniedError)) throw error;
-    }
+    [screen, media, strategy] = await Promise.all([
+      getMarketingAttributionService().getScreen(context, query),
+      optional(getMediaPerformanceService().getScreen(context, period)),
+      optional(getStrategyFunnelService().screen(context, period)),
+    ]);
   } catch (error) {
     if (error instanceof AccessDeniedError) redirect("/acesso-negado");
     throw error;

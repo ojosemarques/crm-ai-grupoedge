@@ -9,7 +9,7 @@ import { summarizeAcquisitionFunnel, summarizeAcquisitionReceipts, type Acquisit
 export async function loadAcquisitionFunnel(database: PrismaClient, workspaceId: string, start: Date, end: Date, pipelineName?: string) {
   // Completion creates the lead and closes its partial atomically. Read one
   // snapshot so a concurrent completion cannot appear as two arrivals.
-  return database.$transaction((tx) => loadAcquisitionFunnelSnapshot(tx, workspaceId, start, end, pipelineName), { isolationLevel: "RepeatableRead", timeout: 30_000 });
+  return database.$transaction((tx) => loadAcquisitionFunnelSnapshot(tx, workspaceId, start, end, pipelineName), { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 30_000 });
 }
 
 async function loadAcquisitionFunnelSnapshot(database: Prisma.TransactionClient, workspaceId: string, start: Date, end: Date, pipelineName?: string) {
