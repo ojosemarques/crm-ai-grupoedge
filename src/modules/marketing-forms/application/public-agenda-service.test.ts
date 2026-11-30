@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuizAgendaToken } from "../domain/quiz-agenda-token";
-import { bookPublicAgenda, listPublicAgenda, listNativePublicAgenda, startNativePublicAgenda, submitNativePublicAgenda } from "./public-agenda-service";
+import { bookPublicAgenda, listPublicAgenda, listNativePublicAgenda, nativeNamesMatch, startNativePublicAgenda, submitNativePublicAgenda } from "./public-agenda-service";
 
 const setup = vi.hoisted(() => {
   const db = {
@@ -194,5 +194,15 @@ describe("reserva pelo formulário", () => {
       meetingId: "meeting", leadId: "lead", startsAt: new Date(shared),
     });
     expect(setup.schedule).not.toHaveBeenCalled();
+  });
+});
+
+describe("nome digitado na agenda do formulário nativo", () => {
+  it("aceita variações do nome enviado à Meta", () => {
+    expect(nativeNamesMatch("Larissa Ferreira | Advogada", "Larissa Ferreira")).toBe(true);
+    expect(nativeNamesMatch("Raí Jairo Da Penha", "rai jairo")).toBe(true);
+    expect(nativeNamesMatch("Toni Taveira", "Toni")).toBe(true);
+    expect(nativeNamesMatch("Toni Taveira", "Antonio Taveira")).toBe(false);
+    expect(nativeNamesMatch("Toni Taveira", "| ")).toBe(false);
   });
 });

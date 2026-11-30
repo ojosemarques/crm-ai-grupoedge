@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { PUBLIC_AGENDA_MINUTES, PUBLIC_AGENDA_TITLE, PUBLIC_AGENDA_ZONE } from "@/modules/marketing-forms/domain/public-agenda";
 import mark from "../../../../../public/brand/politizai-mark.png";
 import styles from "./agenda.module.css";
@@ -67,6 +67,18 @@ function ConfirmationScreen({ confirmation, onReschedule, loading, error }: { co
   </div>;
 }
 
+const SITE_ORIGIN = "https://site.politizai.com";
+
+// On phones the calendar and the times stack vertically, so picking a day must bring the free
+// times into view. Inside the site iframe the parent page owns the scroll, so it is asked to move.
+function revealOnPhone(element: HTMLElement | null) {
+  if (!element || !window.matchMedia("(max-width: 830px)").matches) return;
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: "politizai:agenda-scroll", top: element.getBoundingClientRect().top + window.scrollY }, SITE_ORIGIN);
+  }
+  element.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 type AgendaPickerProps = { receipt: string; native?: false } | { native: true; receipt?: never };
 export function AgendaPicker({ receipt, native = false }: AgendaPickerProps) {
   const router = useRouter();
@@ -79,6 +91,8 @@ export function AgendaPicker({ receipt, native = false }: AgendaPickerProps) {
   const [bookingError, setBookingError] = useState("");
   const [booking, setBooking] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
+  const timesRef = useRef<HTMLDivElement>(null);
+  const nativeFormRef = useRef<HTMLFormElement>(null);
   const endpoint = native ? "/api/public/agenda/native" : `/api/public/agenda/${encodeURIComponent(receipt ?? "")}`;
 
   function applyAvailability(data: Availability) {
@@ -89,6 +103,19 @@ export function AgendaPicker({ receipt, native = false }: AgendaPickerProps) {
     setRescheduling(data.rescheduling ?? false);
     setLoadError("");
   }
+
+  useEffect(() => {
+    if (native && selectedTime) revealOnPhone(nativeFormRef.current);
+  }, [native, selectedTime]);
+
+  useEffect(() => {
+    if (window.parent === window) return;
+    const report = () => window.parent.postMessage({ type: "politizai:agenda-height", height: document.documentElement.scrollHeight }, SITE_ORIGIN);
+    const observer = new ResizeObserver(report);
+    observer.observe(document.body);
+    report();
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -146,10 +173,10 @@ export function AgendaPicker({ receipt, native = false }: AgendaPickerProps) {
     <section className={styles.scheduler} aria-label="Agendamento"><h2>{rescheduling ? "Selecione a nova data e horário" : "Selecione uma data e horário"}</h2>
       {loadError ? <div role="alert"><p>{loadError}</p><button type="button" onClick={() => { setLoadError(""); setRevision((value) => value + 1); }}>Tentar novamente</button></div> : !availability || !monthStart ? <p role="status">Carregando horários…</p> : <div className={styles.picker}>
         <div className={styles.calendar}><div className={styles.month}><button type="button" aria-label="Mês anterior" disabled={booking || monthIndex <= 0} onClick={() => setMonth(months[monthIndex - 1]!)}>‹</button><strong>{monthLabel.format(monthStart)}</strong><button type="button" aria-label="Próximo mês" disabled={booking || monthIndex >= months.length - 1} onClick={() => setMonth(months[monthIndex + 1]!)}>›</button></div>
-          <div className={styles.grid}>{weekdays.map((day) => <span className={styles.weekday} key={day}>{day}</span>)}{Array.from({ length: monthStart.getUTCDay() }, (_, index) => <span key={`blank-${index}`} />)}{Array.from({ length: numberOfDays }, (_, index) => { const day = `${shownMonth}-${String(index + 1).padStart(2, "0")}`; const inWindow = availability.days.includes(day); const open = availability.slots.some((slot) => slot.day === day); return <button type="button" key={day} aria-label={dateLabel.format(asDay(day))} aria-current={day === availability.today ? "date" : undefined} aria-pressed={day === selectedDay} disabled={!inWindow || booking} data-open={open} onClick={() => { setDay(day); setTime(null); setBookingError(""); }}>{index + 1}</button>; })}</div>
+          <div className={styles.grid}>{weekdays.map((day) => <span className={styles.weekday} key={day}>{day}</span>)}{Array.from({ length: monthStart.getUTCDay() }, (_, index) => <span key={`blank-${index}`} />)}{Array.from({ length: numberOfDays }, (_, index) => { const day = `${shownMonth}-${String(index + 1).padStart(2, "0")}`; const inWindow = availability.days.includes(day); const open = availability.slots.some((slot) => slot.day === day); return <button type="button" key={day} aria-label={dateLabel.format(asDay(day))} aria-current={day === availability.today ? "date" : undefined} aria-pressed={day === selectedDay} disabled={!inWindow || booking} data-open={open} onClick={() => { setDay(day); setTime(null); setBookingError(""); requestAnimationFrame(() => revealOnPhone(timesRef.current)); }}>{index + 1}</button>; })}</div>
           <p className={styles.zone}><strong>Fuso horário</strong><span><Icon name="globe" /> Horário de Brasília</span></p></div>
-        <div className={styles.times} aria-label="Horários disponíveis">{selectedDay && <h3>{dateLabel.format(asDay(selectedDay))}</h3>}{!times.length && <p>Sem horários disponíveis neste dia.</p>}{times.map(({ startsAt }) => <Fragment key={startsAt}><div className={styles.timeRow}><button type="button" aria-pressed={selectedTime === startsAt} disabled={booking} onClick={() => { setTime(startsAt); setBookingError(""); }}>{clock.format(new Date(startsAt))}</button>{!native && selectedTime === startsAt && <button type="button" className={styles.confirm} disabled={booking} onClick={() => void confirm(startsAt)}>{booking ? "Confirmando…" : rescheduling ? "Trocar horário" : "Confirmar"}</button>}</div>
-          {native && selectedTime === startsAt && <form className={styles.nativeConfirmation} method="post" onSubmit={confirmNative}><h4>Confirme o horário de {clock.format(new Date(startsAt))}</h4><p>Use o nome e o WhatsApp do formulário da Meta.</p><label>Nome completo<input name="name" autoComplete="name" minLength={3} maxLength={200} required /></label><label>WhatsApp com DDD<input name="phone" type="tel" autoComplete="tel" minLength={10} maxLength={25} required /></label>{bookingError && <p className={styles.error} role="alert">{bookingError}</p>}<button type="submit" className={styles.confirm} disabled={booking}>{booking ? "Confirmando…" : "Confirmar agendamento"}</button></form>}</Fragment>)}{bookingError && (!native || !selectedTime) && <p className={styles.error} role="alert">{bookingError}</p>}</div>
+        <div className={styles.times} aria-label="Horários disponíveis" ref={timesRef}>{selectedDay && <h3>{dateLabel.format(asDay(selectedDay))}</h3>}{!times.length && <p>Sem horários disponíveis neste dia.</p>}{times.map(({ startsAt }) => <Fragment key={startsAt}><div className={styles.timeRow}><button type="button" aria-pressed={selectedTime === startsAt} disabled={booking} onClick={() => { setTime(startsAt); setBookingError(""); }}>{clock.format(new Date(startsAt))}</button>{!native && selectedTime === startsAt && <button type="button" className={styles.confirm} disabled={booking} onClick={() => void confirm(startsAt)}>{booking ? "Confirmando…" : rescheduling ? "Trocar horário" : "Confirmar"}</button>}</div>
+          {native && selectedTime === startsAt && <form className={styles.nativeConfirmation} method="post" onSubmit={confirmNative} ref={nativeFormRef}><h4>Confirme o horário de {clock.format(new Date(startsAt))}</h4><p>Use o nome e o WhatsApp do formulário da Meta.</p><label>Nome completo<input name="name" autoComplete="name" minLength={3} maxLength={200} required /></label><label>WhatsApp com DDD<input name="phone" type="tel" autoComplete="tel" minLength={10} maxLength={25} required /></label>{bookingError && <p className={styles.error} role="alert">{bookingError}</p>}<button type="submit" className={styles.confirm} disabled={booking}>{booking ? "Confirmando…" : "Confirmar agendamento"}</button></form>}</Fragment>)}{bookingError && (!native || !selectedTime) && <p className={styles.error} role="alert">{bookingError}</p>}</div>
       </div>}
     </section>
   </div></main>;

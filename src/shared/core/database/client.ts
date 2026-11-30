@@ -23,7 +23,9 @@ function createDatabaseClient(databaseUrl: string, max: number): PrismaClient {
     connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS,
     max,
   });
-  return new PrismaClient({ adapter });
+  // Workers reach PostgreSQL through Hyperdrive at ~25-35ms per statement, so multi-step
+  // writes (lead intake, meeting booking) outlive Prisma's 5s interactive default and roll back.
+  return new PrismaClient({ adapter, transactionOptions: { maxWait: 10_000, timeout: 30_000 } });
 }
 
 const requestDatabaseClientProxy = new Proxy({} as PrismaClient, {

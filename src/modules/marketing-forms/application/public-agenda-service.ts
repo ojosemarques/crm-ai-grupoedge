@@ -96,6 +96,21 @@ async function agendaConnection(db: Prisma.TransactionClient, key: string, provi
   return { workspaceId: connection.workspaceId, secret };
 }
 
+// Meta names often carry suffixes ("Larissa Ferreira | Advogada") or differ from what people
+// retype. The WhatsApp number already scopes the lookup, so the name only needs to agree on
+// the first name or be contained in the other.
+function canonicalNativeName(value: string) {
+  return value.split("|")[0]!.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\s]/gu, " ")
+    .trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+}
+
+export function nativeNamesMatch(submitted: string, typed: string) {
+  const left = canonicalNativeName(submitted);
+  const right = canonicalNativeName(typed);
+  if (!left || !right) return false;
+  return left === right || left.includes(right) || right.includes(left) || left.split(" ")[0] === right.split(" ")[0];
+}
+
 export async function submitNativePublicAgenda(raw: unknown) {
   const { startsAt, ...identity } = nativeIdentity.extend({ startsAt: bookingSchema.shape.startsAt.optional() }).parse(raw);
   const receipt = await startNativePublicAgenda(identity);
@@ -119,8 +134,7 @@ export async function startNativePublicAgenda(raw: unknown) {
     orderBy: [{ submittedAt: "desc" }, { id: "desc" }], take: 10,
     select: { id: true, leadId: true, submittedAt: true, submittedFullName: true },
   });
-  const canonicalName = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
-  const matching = candidates.filter(row => row.submittedFullName && canonicalName(row.submittedFullName) === canonicalName(name));
+  const matching = candidates.filter(row => row.submittedFullName && nativeNamesMatch(row.submittedFullName, name));
   const submission = matching[0];
   if (!submission?.leadId || matching.some(row => row.leadId !== submission.leadId)) invalidReceipt();
   return createQuizAgendaToken("meta-native", submission.id, submission.submittedAt, secret);
