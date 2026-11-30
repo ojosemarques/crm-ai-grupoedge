@@ -17,6 +17,9 @@ import { environmentSecretResolver } from "@/modules/integrations/application/se
 import { createQuizAgendaToken, parseQuizAgendaToken, verifyQuizAgendaToken, verifyQuizAgendaTokenSignature } from "../domain/quiz-agenda-token";
 
 import { normalizePhone } from "@/modules/leads/domain/phone-normalizer";
+import { getLeadIntakeService } from "@/modules/leads/application/lead-intake-service";
+import { resolveServiceActorContext } from "@/modules/auth/application/service-actor-context";
+import { metaNativeConfigurationSchema } from "@/modules/acquisition-api/domain/meta-native-contracts";
 
 const nativeConnectionKey = "meta-native-leads";
 const nativeFormPrefix = "meta-native:";
@@ -96,20 +99,32 @@ async function agendaConnection(db: Prisma.TransactionClient, key: string, provi
   return { workspaceId: connection.workspaceId, secret };
 }
 
-// Meta names often carry suffixes ("Larissa Ferreira | Advogada") or differ from what people
-// retype. The WhatsApp number already scopes the lookup, so the name only needs to agree on
-// the first name or be contained in the other.
-function canonicalNativeName(value: string) {
+function canonicalName(value: string) {
   return value.split("|")[0]!.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\s]/gu, " ")
     .trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
 }
 
-export function nativeNamesMatch(submitted: string, typed: string) {
-  const left = canonicalNativeName(submitted);
-  const right = canonicalNativeName(typed);
-  if (!left || !right) return false;
-  return left === right || left.includes(right) || right.includes(left) || left.split(" ")[0] === right.split(" ")[0];
+function bigrams(value: string) {
+  const compact = ` ${value} `;
+  return Array.from({ length: Math.max(compact.length - 1, 0) }, (_, index) => compact.slice(index, index + 2));
 }
+
+/** Dice similarity of the canonical names, from 0 (unrelated) to 1 (same name). */
+export function nativeNameSimilarity(submitted: string, typed: string) {
+  const left = canonicalName(submitted);
+  const right = canonicalName(typed);
+  if (!left || !right) return 0;
+  if (left === right) return 1;
+  const pool = bigrams(left);
+  let shared = 0;
+  for (const pair of bigrams(right)) {
+    const index = pool.indexOf(pair);
+    if (index >= 0) { shared += 1; pool.splice(index, 1); }
+  }
+  return (2 * shared) / (bigrams(left).length + bigrams(right).length);
+}
+
+const NAME_MATCH_THRESHOLD = 0.6;
 
 export async function submitNativePublicAgenda(raw: unknown) {
   const { startsAt, ...identity } = nativeIdentity.extend({ startsAt: bookingSchema.shape.startsAt.optional() }).parse(raw);
@@ -117,27 +132,63 @@ export async function submitNativePublicAgenda(raw: unknown) {
   return startsAt ? { ...await bookPublicAgenda(receipt, { startsAt }), receipt } : { receipt };
 }
 
+function invalidNativePhone(): never {
+  throw new ApplicationError("Informe um WhatsApp válido com DDD.", { code: "PUBLIC_AGENDA_PHONE_INVALID", statusCode: 422, expose: true });
+}
+
+/**
+ * The /obrigadok agenda never blocks a booking on the typed identity. It links to the recent
+ * Meta lead with the same WhatsApp, else the one with the closest name, else registers the
+ * person as a new native lead (intake attaches it to an existing lead with that phone).
+ */
 export async function startNativePublicAgenda(raw: unknown) {
   const { name, phone } = nativeIdentity.parse(raw);
   const normalized = normalizePhone(phone);
-  if (!normalized.success) invalidReceipt();
+  if (!normalized.success) invalidNativePhone();
   const db = getDatabaseClient();
   const { workspaceId, secret } = await agendaConnection(db, nativeConnectionKey, "META_LEAD_ADS");
   const now = new Date();
   const candidates = await db.leadFormSubmission.findMany({
     where: {
-      workspaceId, normalizedPhone: normalized.normalizedPhone, formIdentifier: { startsWith: nativeFormPrefix },
+      workspaceId, formIdentifier: { startsWith: nativeFormPrefix },
       submittedAt: { gte: new Date(now.getTime() - receiptLifetime), lte: now },
       intakeOutcome: { in: ["CREATED", "ATTACHED"] }, rawPayload: { path: ["provider"], equals: "META_LEAD_ADS" },
       lead: { deletedAt: null, currentStage: { leadStageCode: { notIn: ["CLIENT", "DISQUALIFIED"] } } },
     },
-    orderBy: [{ submittedAt: "desc" }, { id: "desc" }], take: 10,
-    select: { id: true, leadId: true, submittedAt: true, submittedFullName: true },
+    orderBy: [{ submittedAt: "desc" }, { id: "desc" }], take: 500,
+    select: { id: true, leadId: true, submittedAt: true, submittedFullName: true, normalizedPhone: true },
   });
-  const matching = candidates.filter(row => row.submittedFullName && nativeNamesMatch(row.submittedFullName, name));
-  const submission = matching[0];
-  if (!submission?.leadId || matching.some(row => row.leadId !== submission.leadId)) invalidReceipt();
+  const byPhone = candidates.find(row => row.leadId && row.normalizedPhone === normalized.normalizedPhone);
+  const byName = byPhone ? undefined : candidates
+    .filter(row => row.leadId && row.submittedFullName)
+    .map(row => ({ row, score: nativeNameSimilarity(row.submittedFullName!, name) }))
+    .filter(({ score }) => score >= NAME_MATCH_THRESHOLD)
+    .sort((left, right) => right.score - left.score)[0]?.row;
+  const submission = byPhone ?? byName ?? await registerNativeAgendaLead(db, workspaceId, name, phone, normalized.normalizedPhone, now);
   return createQuizAgendaToken("meta-native", submission.id, submission.submittedAt, secret);
+}
+
+async function registerNativeAgendaLead(db: ReturnType<typeof getDatabaseClient>, workspaceId: string, name: string, phone: string, normalizedPhone: string, now: Date) {
+  const [connection, actor] = await Promise.all([
+    db.integrationConnection.findFirst({
+      where: { workspaceId, key: nativeConnectionKey, providerKey: "META_LEAD_ADS" },
+      select: { configVersions: { orderBy: { version: "desc" }, take: 1, select: { config: true } } },
+    }),
+    db.actor.findFirst({ where: { workspaceId, type: "SYSTEM", key: "system", userId: null }, select: { id: true } }),
+  ]);
+  const config = connection?.configVersions[0]?.config as Record<string, unknown> | undefined;
+  const native = metaNativeConfigurationSchema.safeParse(config?.metaNative);
+  if (!native.success || !actor) throw unavailable();
+  const context = await resolveServiceActorContext(workspaceId, actor.id, "SYSTEM", db);
+  const result = await getLeadIntakeService().intake({
+    channel: "AD", idempotencyKey: `obrigadok-agenda:${normalizedPhone}:${now.toISOString().slice(0, 10)}`,
+    formIdentifier: `${nativeFormPrefix}obrigadok-agenda`, fullName: name, phone,
+    pipelineId: native.data.pipelineId, initialStageId: native.data.initialStageId,
+    sourceKey: String(config?.sourceKey ?? ""), submittedAt: now, priorityBandCode: "P3",
+    rawPayload: { provider: "META_LEAD_ADS", origin: "OBRIGADOK_AGENDA", unmatchedIdentity: true },
+  }, context);
+  if (result.outcome === "REJECTED") invalidNativePhone();
+  return { id: result.submissionId, submittedAt: now };
 }
 
 async function resolveQuizReceipt(db: Prisma.TransactionClient, token: string, now: Date) {

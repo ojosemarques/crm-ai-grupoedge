@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuizAgendaToken } from "../domain/quiz-agenda-token";
-import { bookPublicAgenda, listPublicAgenda, listNativePublicAgenda, nativeNamesMatch, startNativePublicAgenda, submitNativePublicAgenda } from "./public-agenda-service";
+import { bookPublicAgenda, listPublicAgenda, listNativePublicAgenda, nativeNameSimilarity, startNativePublicAgenda, submitNativePublicAgenda } from "./public-agenda-service";
 
 const setup = vi.hoisted(() => {
   const db = {
@@ -17,12 +17,14 @@ const setup = vi.hoisted(() => {
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   };
-  return { db, google: vi.fn(), lockCloser: vi.fn(), schedule: vi.fn(), reschedule: vi.fn() };
+  return { db, google: vi.fn(), lockCloser: vi.fn(), schedule: vi.fn(), reschedule: vi.fn(), intake: vi.fn() };
 });
 vi.mock("@/shared/core/database/client", () => ({ getDatabaseClient: () => setup.db }));
 vi.mock("@/modules/integrations/application/google-calendar-worker-service", () => ({
   createGoogleCalendarWorkerService: () => ({ readBusyIntervals: setup.google }),
 }));
+vi.mock("@/modules/leads/application/lead-intake-service", () => ({ getLeadIntakeService: () => ({ intake: setup.intake }) }));
+vi.mock("@/modules/auth/application/service-actor-context", () => ({ resolveServiceActorContext: vi.fn(async () => ({ workspaceId: "workspace", actorId: "system" })) }));
 vi.mock("@/modules/meetings/application/meeting-service", () => ({
   lockCloser: setup.lockCloser,
   getMeetingService: () => ({ scheduleFromPublicForm: setup.schedule, rescheduleFromPublicForm: setup.reschedule }),
@@ -84,17 +86,15 @@ describe("reserva pelo formulário", () => {
     const secret = "local-test-native-signing-secret";
     vi.stubEnv("ACQUISITION_TEST_NATIVE_SECRET", secret);
     setup.db.integrationConnection.findFirst.mockResolvedValue({ workspaceId: "workspace", secrets: [{ referenceKey: "ACQUISITION_TEST_NATIVE_SECRET" }] });
-    setup.db.leadFormSubmission.findMany.mockResolvedValue([{ id: receipt, leadId: "lead", submittedAt: new Date(), submittedFullName: "João Silva" }]);
+    setup.db.leadFormSubmission.findMany.mockResolvedValue([{ id: receipt, leadId: "lead", submittedAt: new Date(), submittedFullName: "João Silva", normalizedPhone: "+5511999999999" }]);
     try {
       const open = await listNativePublicAgenda();
       expect(open).toMatchObject({ booked: false, slots: expect.arrayContaining([{ day: "2026-11-09", startsAt: morning }]) });
       expect(setup.db.leadFormSubmission.findMany).not.toHaveBeenCalled();
       expect(setup.db.meeting.findFirst).not.toHaveBeenCalled();
-      await expect(submitNativePublicAgenda({ name: "Outro Nome", phone: "(11) 99999-9999", startsAt: morning })).rejects.toMatchObject({ statusCode: 404 });
-      expect(setup.schedule).not.toHaveBeenCalled();
-      const token = await startNativePublicAgenda({ name: "JOAO  SILVA", phone: "(11) 99999-9999" });
+      const token = await startNativePublicAgenda({ name: "Outro Nome", phone: "(11) 99999-9999" });
       expect(setup.db.leadFormSubmission.findMany).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({ workspaceId: "workspace", normalizedPhone: "+5511999999999", formIdentifier: { startsWith: "meta-native:" } }),
+        where: expect.objectContaining({ workspaceId: "workspace", formIdentifier: { startsWith: "meta-native:" } }),
       }));
       await expect(listPublicAgenda(token)).resolves.not.toHaveProperty("redirect");
       await expect(submitNativePublicAgenda({ name: "João Silva", phone: "(11) 99999-9999", startsAt: morning })).resolves.toMatchObject({
@@ -198,11 +198,33 @@ describe("reserva pelo formulário", () => {
 });
 
 describe("nome digitado na agenda do formulário nativo", () => {
-  it("aceita variações do nome enviado à Meta", () => {
-    expect(nativeNamesMatch("Larissa Ferreira | Advogada", "Larissa Ferreira")).toBe(true);
-    expect(nativeNamesMatch("Raí Jairo Da Penha", "rai jairo")).toBe(true);
-    expect(nativeNamesMatch("Toni Taveira", "Toni")).toBe(true);
-    expect(nativeNamesMatch("Toni Taveira", "Antonio Taveira")).toBe(false);
-    expect(nativeNamesMatch("Toni Taveira", "| ")).toBe(false);
+  it("considera parecidos os nomes que variam do enviado à Meta", () => {
+    expect(nativeNameSimilarity("Larissa Ferreira | Advogada", "Larissa Ferreira")).toBe(1);
+    expect(nativeNameSimilarity("Raí Jairo Da Penha", "rai jairo")).toBeGreaterThanOrEqual(0.6);
+    expect(nativeNameSimilarity("Toni Taveira", "Antonio Taveira")).toBeGreaterThanOrEqual(0.6);
+    expect(nativeNameSimilarity("Toni Taveira", "Maria Souza")).toBeLessThan(0.6);
+    expect(nativeNameSimilarity("Toni Taveira", "| ")).toBe(0);
   });
+});
+
+it("cadastra a pessoa como lead nativo quando nenhum lead recente corresponde", async () => {
+  vi.stubEnv("ACQUISITION_TEST_NATIVE_SECRET", "local-test-native-signing-secret");
+  setup.db.integrationConnection.findFirst
+    .mockResolvedValueOnce({ workspaceId: "workspace", secrets: [{ referenceKey: "ACQUISITION_TEST_NATIVE_SECRET" }] })
+    .mockResolvedValueOnce({ configVersions: [{ config: { sourceKey: "meta-ads-native", metaNative: {
+      pageId: "931101203422256", businessId: "123456", pipelineId: "5f0c7c62-6a1f-4a5e-9a87-3f4e2b9a7c11",
+      initialStageId: "9b8d2e4f-1c3a-4b5d-8e7f-6a9b0c1d2e3f", importFrom: "2026-11-01T00:00:00.000Z",
+    } } }] });
+  setup.db.leadFormSubmission.findMany.mockResolvedValue([{ id: receipt, leadId: "lead", submittedAt: new Date(), submittedFullName: "Maria Souza", normalizedPhone: "+5511988887777" }]);
+  setup.intake.mockResolvedValue({ outcome: "CREATED", leadId: "new-lead", submissionId: "3f1e2d4c-5b6a-4789-8abc-def012345678" });
+  try {
+    const token = await startNativePublicAgenda({ name: "Pedro Alves", phone: "(62) 99876-5432" });
+    expect(token).toMatch(/^meta-native\.3f1e2d4c-5b6a-4789-8abc-def012345678\./);
+    expect(setup.intake).toHaveBeenCalledWith(expect.objectContaining({
+      fullName: "Pedro Alves", phone: "(62) 99876-5432", formIdentifier: "meta-native:obrigadok-agenda",
+      sourceKey: "meta-ads-native", rawPayload: expect.objectContaining({ provider: "META_LEAD_ADS", origin: "OBRIGADOK_AGENDA" }),
+    }), expect.anything());
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
