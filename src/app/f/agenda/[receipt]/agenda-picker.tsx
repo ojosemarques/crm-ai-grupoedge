@@ -74,7 +74,7 @@ const SITE_ORIGIN = "https://site.politizai.com";
 function revealOnPhone(element: HTMLElement | null) {
   if (!element || !window.matchMedia("(max-width: 830px)").matches) return;
   if (window.parent !== window) {
-    window.parent.postMessage({ type: "politizai:agenda-scroll", top: element.getBoundingClientRect().top + window.scrollY }, SITE_ORIGIN);
+    window.parent.postMessage({ type: "politizai:agenda-scroll", top: element.getBoundingClientRect().top + window.scrollY, height: document.documentElement.scrollHeight }, SITE_ORIGIN);
   }
   element.scrollIntoView({ behavior: "smooth", block: "start" });
 }
