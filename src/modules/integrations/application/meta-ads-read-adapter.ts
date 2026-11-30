@@ -47,7 +47,13 @@ type Options = Readonly<{
   random?: () => number;
 }>;
 
-export type MetaAdsCredentials = Readonly<{ accessToken: string; appSecret?: string | null }>;
+type MetaAdsAccountCredentials = Readonly<{ accessToken: string; appSecret?: string | null }>;
+/** Accounts owned by another Business Manager are read with that BM's own token. */
+export type MetaAdsCredentials = MetaAdsAccountCredentials & Readonly<{ accountCredentials?: Readonly<Record<string, MetaAdsAccountCredentials>> }>;
+
+function credentialsFor(credentials: MetaAdsCredentials, accountId: string): MetaAdsCredentials {
+  return credentials.accountCredentials?.[accountId] ?? credentials;
+}
 export type MetaAdsHierarchy = Readonly<{
   accounts: readonly MetaAdsAccount[];
   campaigns: readonly MetaAdsCampaign[];
@@ -191,7 +197,11 @@ export class MetaAdsReadAdapter {
     // The business field requires business_management. Keep ads_read and enforce
     // the approved workspace/BM/account binding in the server credential policy.
     const accounts = await this.#all(config, credentials, "/me/adaccounts", "id,account_id,name,account_status,currency,timezone_name", metaAdsAccountSchema);
-    return { identity, accounts: config.selectedAccountIds.length ? accounts.rows.filter((account) => config.selectedAccountIds.includes(account.id)) : accounts.rows, requestCount: accounts.requests + 1 };
+    const extra = config.selectedAccountIds.filter((id) => credentials.accountCredentials?.[id] && !accounts.rows.some((account) => account.id === id));
+    for (const accountId of extra) {
+      accounts.rows.push(metaAdsAccountSchema.parse(await this.#request(config, credentialsFor(credentials, accountId), `/${accountId}`, { fields: "id,account_id,name,account_status,currency,timezone_name" })));
+    }
+    return { identity, accounts: config.selectedAccountIds.length ? accounts.rows.filter((account) => config.selectedAccountIds.includes(account.id)) : accounts.rows, requestCount: accounts.requests + 1 + extra.length };
   }
 
   async #nodes<T extends { id: string }>(config: MetaAdsConfiguration, credentials: MetaAdsCredentials, ids: readonly string[], fields: string, schema: ZodType<T>): Promise<{ rows: T[]; requests: number }> {
@@ -218,7 +228,7 @@ export class MetaAdsReadAdapter {
     return { rows, requests };
   }
 
-  async pull(config: MetaAdsConfiguration, credentials: MetaAdsCredentials, window: Readonly<{ since: string; until: string }>): Promise<MetaAdsSyncPayload> {
+  async pull(config: MetaAdsConfiguration, primaryCredentials: MetaAdsCredentials, window: Readonly<{ since: string; until: string }>): Promise<MetaAdsSyncPayload> {
     const accounts: MetaAdsAccount[] = [];
     const campaigns: MetaAdsCampaign[] = [];
     const adSets: MetaAdsAdSet[] = [];
@@ -226,6 +236,7 @@ export class MetaAdsReadAdapter {
     const insights: MetaAdsInsight[] = [];
     let requestCount = 0;
     for (const accountId of config.selectedAccountIds) {
+      const credentials = credentialsFor(primaryCredentials, accountId);
       const account = metaAdsAccountSchema.parse(await this.#request(config, credentials, `/${accountId}`, { fields: "id,account_id,name,account_status,currency,timezone_name" }));
       const insightPage = await this.#all(config, credentials, `/${accountId}/insights`, "account_id,account_name,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,date_start,date_stop,spend,impressions,reach,clicks,inline_link_clicks,actions,action_values", metaAdsInsightSchema, { level: "ad", time_increment: "1", time_range: JSON.stringify({ since: window.since, until: window.until }) });
       const canonicalAccountId = account.account_id ?? account.id.slice("act_".length);

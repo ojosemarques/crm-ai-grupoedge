@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { AuthenticatedContext } from "@/modules/auth/application/authenticated-context";
 import { MetaAdsReadAdapter, metaAdsReadAdapter, type MetaAdsCredentials, type MetaAdsSyncPayload } from "@/modules/integrations/application/meta-ads-read-adapter";
 import { environmentSecretResolver, type SecretResolver } from "@/modules/integrations/application/secret-resolver";
-import { assertMetaAdsReportingSelection, META_ADS_REPORTING_APP_SECRET_REFERENCE, META_ADS_REPORTING_TOKEN_REFERENCE, resolveMetaAdsTokenReference } from "./meta-ads-credentials";
+import { assertMetaAdsReportingSelection, META_ADS_REPORTING_APP_SECRET_REFERENCE, META_ADS_REPORTING_TOKEN_REFERENCE, resolveMetaAdsExtraAccountTokens, resolveMetaAdsTokenReference } from "./meta-ads-credentials";
 import {
   META_ADS_ACCESS_TOKEN_ALIAS,
   META_ADS_ADAPTER_KEY,
@@ -189,7 +189,10 @@ export function createMetaAdsService(options: Options) {
     const accessToken = tokenReference ? await options.secrets.resolve(tokenReference.referenceKey) : null;
     const appSecret = appSecretReference ? await options.secrets.resolve(appSecretReference.referenceKey) : null;
     if (!accessToken) fail("A referência server-side do token Meta ainda não está disponível.", "META_CREDENTIALS_PENDING", 409);
-    return { accessToken, appSecret };
+    const extraTokens = tokenReference?.referenceKey === META_ADS_REPORTING_TOKEN_REFERENCE ? await resolveMetaAdsExtraAccountTokens(options.secrets) : {};
+    // Tokens of other BMs come from apps whose secret is not stored here, so they skip appsecret_proof.
+    const accountCredentials = Object.fromEntries(config.selectedAccountIds.flatMap((id) => extraTokens[id] ? [[id, { accessToken: extraTokens[id], appSecret: null }]] : []));
+    return { accessToken, appSecret, ...(Object.keys(accountCredentials).length ? { accountCredentials } : {}) };
   }
 
   async function currentConfig(connection: NonNullable<Awaited<ReturnType<typeof findConnection>>>): Promise<MetaAdsConfiguration> {

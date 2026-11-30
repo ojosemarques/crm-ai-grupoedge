@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EphemeralSecretResolver } from "./secret-resolver";
-import { assertMetaAdsCredentialWorkspace, assertMetaAdsReportingSelection, resolveMetaAdsTokenReference } from "./meta-ads-credentials";
+import { assertMetaAdsCredentialWorkspace, assertMetaAdsReportingSelection, resolveMetaAdsExtraAccountTokens, resolveMetaAdsTokenReference } from "./meta-ads-credentials";
 
 describe("Meta reporting credential isolation", () => {
   it("pins reporting to the exact approved BM and account list", async () => {
@@ -29,5 +29,15 @@ describe("Meta reporting credential isolation", () => {
     const secrets = new EphemeralSecretResolver({ META_ADS_REPORTING_ACCESS_TOKEN: "reporting-token", ...(binding ? { META_ADS_REPORTING_WORKSPACE_ID: binding } : {}) });
     await expect(resolveMetaAdsTokenReference(secrets, "workspace-a")).rejects.toMatchObject({ code: "META_REPORTING_WORKSPACE_MISMATCH", statusCode: 403 });
     await expect(assertMetaAdsCredentialWorkspace(secrets, "META_ADS_REPORTING_ACCESS_TOKEN", "workspace-a")).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it("allows accounts of other BMs only through their own token reference", async () => {
+    const secrets = new EphemeralSecretResolver({
+      META_ADS_REPORTING_WORKSPACE_ID: "workspace-a", META_ADS_REPORTING_BUSINESS_ID: "777777", META_ADS_REPORTING_ACCOUNT_IDS: "act_123456",
+      META_ADS_REPORTING_EXTRA_ACCOUNTS: "act_999999=META_ADS_REPORTING_ACCESS_TOKEN_OTHER_BM, act_555555=META_ADS_ACCESS_TOKEN, act_444444=META_ADS_REPORTING_ACCESS_TOKEN_MISSING",
+      META_ADS_REPORTING_ACCESS_TOKEN_OTHER_BM: "other-bm-token", META_ADS_ACCESS_TOKEN: "capi-token",
+    });
+    expect(await resolveMetaAdsExtraAccountTokens(secrets)).toEqual({ act_999999: "other-bm-token" });
+    await expect(assertMetaAdsReportingSelection(secrets, "META_ADS_REPORTING_ACCESS_TOKEN", "workspace-a", { businessId: "777777", selectedAccountIds: ["act_123456", "act_999999"] })).resolves.toBeUndefined();
+    await expect(assertMetaAdsReportingSelection(secrets, "META_ADS_REPORTING_ACCESS_TOKEN", "workspace-a", { businessId: "777777", selectedAccountIds: ["act_555555"] })).rejects.toMatchObject({ code: "META_REPORTING_TARGET_ACCOUNT_MISMATCH" });
   });
 });

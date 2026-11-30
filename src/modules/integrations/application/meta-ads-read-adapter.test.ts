@@ -29,6 +29,23 @@ describe("CRM-40 adaptador Meta Ads somente leitura", () => {
     expect(result.accounts[0]?.id).toBe("act_123456");
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("reads accounts of another BM with their own token and without the primary app secret proof", async () => {
+    const calls: Array<{ path: string; auth: string; proof: string | null }> = [];
+    const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      calls.push({ path: url.pathname, auth: String((init?.headers as Record<string, string>).Authorization), proof: url.searchParams.get("appsecret_proof") });
+      if (url.pathname.endsWith("/me")) return ok({ id: "123456" });
+      if (url.pathname.endsWith("/me/adaccounts")) return ok({ data: [{ id: "act_123456", name: "Conta principal" }] });
+      return ok({ id: "act_999999", account_id: "999999", name: "Conta de outra BM" });
+    });
+    const scoped = { ...config, selectedAccountIds: ["act_123456", "act_999999"] };
+    const multi = { ...credentials, accountCredentials: { act_999999: { accessToken: "other-bm-token", appSecret: null } } };
+    const result = await new MetaAdsReadAdapter({ fetcher }).testConnection(scoped, multi);
+    expect(result.accounts.map((item) => item.id)).toEqual(["act_123456", "act_999999"]);
+    const extra = calls.find((call) => call.path.endsWith("/act_999999"));
+    expect(extra).toEqual({ path: "/v26.0/act_999999", auth: "Bearer other-bm-token", proof: null });
+    expect(calls.filter((call) => !call.path.endsWith("/act_999999")).every((call) => call.auth === "Bearer test-only-token" && call.proof)).toBe(true);
+  });
   it("reports only known contract fields without returning rejected values", () => {
     const parsed = z.object({ name: z.number(), access_token: z.number() }).safeParse({ name: "private-name", access_token: "private-token" });
     if (parsed.success) throw new Error("Expected invalid fixture");
