@@ -210,9 +210,16 @@ export function createMetaNativeService(options: Options) {
       const forms = await graphList(`${native.data.pageId}/leadgen_forms`, token, { fields: "id,status,page_id" }, signingSecret);
       const candidates: { id: string; formId: string; at: Date }[] = [];
       for (const form of forms) {
-        if (String(form.page_id) !== native.data.pageId) continue;
+        if (String(form.page_id) !== native.data.pageId || String(form.status) !== "ACTIVE") continue;
         const formId = metaIdSchema.parse(String(form.id));
-        const leads = await graphList(`${formId}/leads`, token, { fields: "id,created_time,form_id", filtering: JSON.stringify([{ field: "time_created", operator: "GREATER_THAN", value: Math.floor(floor.getTime() / 1000) - 1 }]) }, signingSecret);
+        let leads: Record<string, unknown>[];
+        try {
+          leads = await graphList(`${formId}/leads`, token, { fields: "id,created_time,form_id", filtering: JSON.stringify([{ field: "time_created", operator: "GREATER_THAN", value: Math.floor(floor.getTime() / 1000) - 1 }]) }, signingSecret);
+        } catch (error) {
+          // One unreadable form must not block intake from the others.
+          logger.warn({ event: "meta_native.poll_form_failed", connectionId: connection.id, formId, errorName: error instanceof Error ? error.name : "UnknownError" }, "Formulário nativo Meta ignorado nesta consulta periódica.");
+          continue;
+        }
         for (const lead of leads) {
           const at = new Date(String(lead.created_time));
           const id = metaIdSchema.safeParse(String(lead.id));
