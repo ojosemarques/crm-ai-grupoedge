@@ -112,6 +112,7 @@ describe("POST /api/internal/worker/tick", () => {
       workerId: "serverless:prod10-worker-test",
       maxJobs: 7,
       maxDurationMs: 35_000,
+      startIndex: expect.any(Number),
     });
     expect(disconnect).toHaveBeenCalledOnce();
   });

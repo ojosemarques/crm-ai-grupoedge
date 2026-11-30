@@ -118,4 +118,12 @@ describe("worker batch runner", () => {
     await expect(runner.run({ workerId: "serverless:deadline", maxJobs: 10, maxDurationMs: 1_000 }))
       .resolves.toMatchObject({ code: "DEADLINE_REACHED", processed: 1, elapsedMs: 1_500 });
   });
+  it("começa pelo processador indicado para não deixar filas do fim sem vez", async () => {
+    const busy = { key: "busy", processNext: vi.fn().mockResolvedValue({ status: "SUCCEEDED" }) };
+    const emails = { key: "emails", processNext: vi.fn().mockResolvedValue({ status: "SENT" }) };
+    const runner = createWorkerBatchRunner({ scanDue: vi.fn().mockResolvedValue({ published: 0 }), processors: [busy, emails] });
+    await expect(runner.run({ workerId: "serverless:rotation", maxJobs: 1, maxDurationMs: 1_000, startIndex: 3 }))
+      .resolves.toMatchObject({ processed: 1, outcomes: { "emails:SENT": 1 } });
+    expect(busy.processNext).not.toHaveBeenCalled();
+  });
 });

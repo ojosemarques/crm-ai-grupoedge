@@ -119,8 +119,9 @@ async function runTick(request: Request): Promise<NextResponse> {
       workerId: `serverless:${correlationId}`,
       maxJobs: policy.maxJobs,
       maxDurationMs: policy.maxDurationMs,
+      startIndex: Math.floor(Date.now() / 60_000),
     });
-    logger.info({ correlationId, code: result.code, processed: result.processed }, "Tick serverless do worker concluído");
+    logger.info({ correlationId, code: result.code, processed: result.processed, outcomes: result.outcomes }, "Tick serverless do worker concluído");
     await logMetaDiagnostics(correlationId);
     return NextResponse.json(
       {

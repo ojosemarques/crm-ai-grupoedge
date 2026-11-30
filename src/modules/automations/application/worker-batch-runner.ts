@@ -25,7 +25,7 @@ export function createWorkerBatchRunner(options: WorkerBatchRunnerOptions) {
   const now = options.now ?? Date.now;
 
   return Object.freeze({
-    async run(input: Readonly<{ workerId: string; maxJobs: number; maxDurationMs: number }>): Promise<WorkerBatchResult> {
+    async run(input: Readonly<{ workerId: string; maxJobs: number; maxDurationMs: number; startIndex?: number }>): Promise<WorkerBatchResult> {
       const startedAt = now();
       const deadline = startedAt + input.maxDurationMs;
       let processed = 0;
@@ -43,9 +43,13 @@ export function createWorkerBatchRunner(options: WorkerBatchRunnerOptions) {
         }, "Varredura de ciclo de vida isolada após falha no lote serverless");
       }
 
+      // Rotating the first processor keeps a queue that always has work from starving the
+      // ones after it when the batch limit is small (e.g. meeting e-mails behind Meta jobs).
+      const offset = options.processors.length ? (input.startIndex ?? 0) % options.processors.length : 0;
+      const processors = [...options.processors.slice(offset), ...options.processors.slice(0, offset)];
       while (processed < input.maxJobs && now() < deadline) {
         let found = false;
-        for (const processor of options.processors) {
+        for (const processor of processors) {
           if (now() >= deadline) break;
           if (failedProcessors.has(processor.key)) continue;
           let result: WorkerProcessorResult;
