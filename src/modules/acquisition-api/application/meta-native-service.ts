@@ -59,7 +59,11 @@ export function createMetaNativeService(options: Options) {
     url.searchParams.set("appsecret_proof", createHmac("sha256", appSecret).update(token).digest("hex"));
     const response = await options.fetcher(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, signal: AbortSignal.timeout(10_000), redirect: "manual" });
     const text = await response.text();
-    if (!response.ok || text.length > 512 * 1024) fail("META_NATIVE_READ_FAILED", "A Meta não permitiu consultar os formulários. Confira acesso à Página e a leads.", 502);
+    if (!response.ok || text.length > 512 * 1024) {
+      const metaError = z.object({ error: z.object({ code: z.number().optional(), error_subcode: z.number().optional(), type: z.string().max(80).optional() }).passthrough() }).safeParse((() => { try { return JSON.parse(text); } catch { return null; } })());
+      logger.warn({ event: "meta_native.graph_read_failed", status: response.status, metaErrorCode: metaError.data?.error.code, metaErrorSubcode: metaError.data?.error.error_subcode, metaErrorType: metaError.data?.error.type }, "Leitura da Graph API recusada para a conexão nativa.");
+      fail("META_NATIVE_READ_FAILED", "A Meta não permitiu consultar os formulários. Confira acesso à Página e a leads.", 502);
+    }
     try { return JSON.parse(text) as Record<string, unknown>; } catch { fail("META_NATIVE_READ_FAILED", "Resposta Meta inválida.", 502); }
   }
   async function graphList(path: string, token: string, parameters: Record<string, string>, appSecret: string) {
