@@ -364,7 +364,9 @@ export function createMarketingFormSubmissionService(options: Options) {
       await closePartialResponse(tx, { form, sessionPublicId: input.sessionPublicId, receiptId: receipt.id, actorId: actor.id, now });
       const eventId = await trackAcceptedLead(tx, submission, actor.id, accepted.publicId, now);
       return { ok: true as const, receiptId: receipt.id, result: publicResult(accepted, eventId ?? undefined) };
-    }, { isolationLevel: "Serializable" });
+      // Lead intake runs ~140 statements in this transaction; Prisma's 5s default expired on
+      // Workers and rolled back every completed form. Match the intake service's own budget.
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
 
     if (!transactionResult.ok) fail("Não foi possível processar esta resposta.", "MARKETING_FORM_INTAKE_REJECTED", 422);
     await deliverTelegramReceiptAlertAfterCommit(options.database, form.workspaceId, transactionResult.receiptId);
