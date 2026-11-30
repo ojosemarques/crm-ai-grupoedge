@@ -217,7 +217,7 @@ export function createMarketingFormSubmissionService(options: Options) {
       }) ?? browserEventId;
     }
 
-    const transactionResult = await options.database.$transaction(async (tx) => {
+    const submitInTransaction = async (tx: Prisma.TransactionClient) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`marketing-form-partial:${form.workspaceId}:${form.versionId}:${input.sessionPublicId}`}, 0))`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`marketing-form-submit:${form.workspaceId}:${form.versionId}:${idempotencyHash}`}, 0))`;
       const active = await tx.marketingForm.findFirst({ where: { id: form.id, workspaceId: form.workspaceId, status: "ACTIVE", archivedAt: null, deletedAt: null, publishedVersionId: form.versionId }, select: { id: true } });
@@ -364,9 +364,20 @@ export function createMarketingFormSubmissionService(options: Options) {
       await closePartialResponse(tx, { form, sessionPublicId: input.sessionPublicId, receiptId: receipt.id, actorId: actor.id, now });
       const eventId = await trackAcceptedLead(tx, submission, actor.id, accepted.publicId, now);
       return { ok: true as const, receiptId: receipt.id, result: publicResult(accepted, eventId ?? undefined) };
-      // Lead intake runs ~140 statements in this transaction; Prisma's 5s default expired on
-      // Workers and rolled back every completed form. Match the intake service's own budget.
-    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
+    };
+    // The serializable snapshot starts at the advisory lock, so a respondent who finishes while
+    // their partial lead is still being promoted gets P2034 once the lock is released. A retry
+    // starts a fresh snapshot after that promotion committed.
+    let transactionResult: Awaited<ReturnType<typeof submitInTransaction>>;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        // Lead intake runs ~140 statements here; Prisma's 5s default expired on Workers.
+        transactionResult = await options.database.$transaction(submitInTransaction, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
+        break;
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") || attempt === 3) throw error;
+      }
+    }
 
     if (!transactionResult.ok) fail("Não foi possível processar esta resposta.", "MARKETING_FORM_INTAKE_REJECTED", 422);
     await deliverTelegramReceiptAlertAfterCommit(options.database, form.workspaceId, transactionResult.receiptId);
@@ -454,7 +465,8 @@ export function createMarketingFormSubmissionService(options: Options) {
         skipDuplicates: true,
       });
       return { accepted: result.count, partialId };
-    });
+      // Waits on the session lock while a partial lead (~7s of intake) is being promoted.
+    }, { maxWait: 10_000, timeout: 30_000 });
     if (saved.partialId) await createMarketingFormPartialLeadWorker(options).processPartial(form.workspaceId, saved.partialId);
     return { accepted: saved.accepted };
   }
