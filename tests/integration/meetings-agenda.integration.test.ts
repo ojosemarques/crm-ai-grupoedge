@@ -279,8 +279,10 @@ describe("agenda interna e reuniões", () => {
     expect(listed.items.find((item) => item.id === saved.meetingId)).toMatchObject({
       status: "COMPLETED", outcome: input.outcome, qualification: input.qualification,
       owner: { id: closer1Id }, lead: { id: intake.leadId, pipeline: { id: ads.id }, tags: [] },
+      scheduledBy: { actorId: adminContext.actorId, type: "HUMAN", memberId: adminContext.memberId },
     });
     expect(listed.totalsByOwner.find((row) => row.ownerMemberId === closer1Id)?.byStatus.COMPLETED).toBeGreaterThanOrEqual(1);
+    expect(listed.totalsByScheduler.find((row) => row.actorId === adminContext.actorId)?.byStatus.COMPLETED).toBeGreaterThanOrEqual(1);
     const otherCloser = await meetings().listMeetings(await contextByMember(closer2Id), period);
     expect(otherCloser.items.some((item) => item.id === saved.meetingId)).toBe(false);
     await expect(meetings().listMeetings(managerContext, { from: "2035-01-01T00:00:00.000Z", to: "2035-06-01T00:00:00.000Z" })).rejects.toMatchObject({ code: "INVALID_INPUT" });

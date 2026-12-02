@@ -94,3 +94,27 @@ export async function readCrmMcpPipelines(context: AuthenticatedContext, { pipel
     })),
   };
 }
+
+export async function readCrmMcpTeam(context: AuthenticatedContext) {
+  const members = await getDatabaseClient().workspaceMember.findMany({
+    where: { workspaceId: context.workspaceId, deletedAt: null },
+    orderBy: [{ user: { displayName: "asc" } }, { id: "asc" }],
+    select: {
+      id: true, status: true, joinedAt: true, leadReceivingPausedAt: true,
+      user: { select: { displayName: true, status: true } },
+      role: { select: { key: true, name: true } },
+      teamMemberships: { where: { deletedAt: null, team: { deletedAt: null } }, select: { function: true, team: { select: { id: true, name: true } } } },
+    },
+  });
+  return {
+    items: members.map(({ user, role, teamMemberships, leadReceivingPausedAt, ...member }) => ({
+      ...member,
+      name: user.displayName,
+      userStatus: user.status,
+      role: role.name,
+      roleKey: role.key,
+      receivingLeads: leadReceivingPausedAt === null,
+      teams: teamMemberships.map(({ function: teamFunction, team }) => ({ teamId: team.id, team: team.name, function: teamFunction })),
+    })),
+  };
+}
