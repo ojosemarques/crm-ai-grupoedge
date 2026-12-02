@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import type { AgendaScreen, LeadOption } from "@/modules/meetings/domain/meeting-contracts";
 import { MeetingActions } from "@/modules/meetings/ui/meeting-actions";
-import { MeetingQualificationBadge } from "@/modules/meetings/ui/meeting-qualification-badge";
+import { MeetingQualificationBadge, MeetingSalesCallBadges } from "@/modules/meetings/ui/meeting-qualification-badge";
 import { MeetingParticipantField } from "@/modules/meetings/ui/meeting-participant-field";
 import { participantEmailsFromForm } from "@/modules/meetings/domain/meeting-participants";
 
@@ -219,6 +219,7 @@ export function AgendaWorkspace({ initialLead, initialMeetingId, initialScreen }
       <div className={styles.detailMeta}>
         <StatusBadge tone={statusTone(meeting.operationalStatus)}>{statusLabels[meeting.operationalStatus]}</StatusBadge>
         {meeting.qualification ? <MeetingQualificationBadge qualification={meeting.qualification} /> : null}
+        <MeetingSalesCallBadges meeting={meeting} />
         <span>{meeting.durationMinutes} minutos</span>
       </div>
       <p><Icon name="agenda" size={16} />{formatDate(meeting.startsAt, screen.timeZone)}</p>

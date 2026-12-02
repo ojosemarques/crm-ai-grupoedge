@@ -11,6 +11,22 @@ export const meetingQualificationLabels = {
   TIER_C: "Tier C · Ruim",
 } as const satisfies Record<MeetingQualification, string>;
 
+export const meetingLeadProfiles = ["DECISION_MAKER", "ADVISOR_OR_CHIEF", "OTHER"] as const;
+export type MeetingLeadProfile = (typeof meetingLeadProfiles)[number];
+export const meetingLeadProfileLabels = {
+  DECISION_MAKER: "Decisor",
+  ADVISOR_OR_CHIEF: "Assessor ou Chefe",
+  OTHER: "Outro",
+} as const satisfies Record<MeetingLeadProfile, string>;
+
+export const meetingCloseChances = ["HIGH", "MEDIUM", "LOW"] as const;
+export type MeetingCloseChance = (typeof meetingCloseChances)[number];
+export const meetingCloseChanceLabels = {
+  HIGH: "Alta",
+  MEDIUM: "Média",
+  LOW: "Baixa",
+} as const satisfies Record<MeetingCloseChance, string>;
+
 export type MeetingListItem = Readonly<{
   id: string;
   leadId: string;
@@ -29,6 +45,9 @@ export type MeetingListItem = Readonly<{
   observation: string | null;
   outcome: string | null;
   qualification: MeetingQualification | null;
+  leadProfile: MeetingLeadProfile | null;
+  leadProfileOther: string | null;
+  closeChance: MeetingCloseChance | null;
   participantEmail: string | null;
   participantResponseStatus: MeetingParticipantResponseStatusValue | null;
   participantResponseUpdatedAt: string | null;

@@ -1223,6 +1223,18 @@ enum MeetingQualification {
   TIER_C
 }
 
+enum MeetingLeadProfile {
+  DECISION_MAKER
+  ADVISOR_OR_CHIEF
+  OTHER
+}
+
+enum MeetingCloseChance {
+  HIGH
+  MEDIUM
+  LOW
+}
+
 enum MeetingParticipantResponseStatus {
   NEEDS_ACTION
   ACCEPTED
@@ -6728,6 +6740,9 @@ model Meeting {
   observation      String?
   outcome          String?
   qualification    MeetingQualification?
+  leadProfile      MeetingLeadProfile?
+  leadProfileOther String?
+  closeChance      MeetingCloseChance?
   participantEmail             String?
   participantResponseStatus    MeetingParticipantResponseStatus?
   participantResponseUpdatedAt DateTime? @db.Timestamptz(3)
