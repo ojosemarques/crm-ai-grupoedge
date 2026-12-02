@@ -1,3 +1,4 @@
+import { loadLeadAdOrigins } from "@/modules/marketing/application/lead-ad-origin";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { resolveLeadFormCompletionTag } from "@/modules/leads/application/lead-form-completion-tag";
 import { formCompletionTagNames } from "@/modules/marketing-forms/domain/form-completion-status";
@@ -85,8 +86,13 @@ async function loadAcquisitionFunnelSnapshot(database: Prisma.TransactionClient,
     rows.push({ ...payment, amountCents: payment.amountCents.toString(), invoiceCurrency: invoice.currency });
     paymentsByLead.set(leadId, rows);
   }
+  const adOrigins = await loadLeadAdOrigins(database, workspaceId, leads.map((lead) => lead.id));
   const cohort: FunnelLead[] = leads.map((lead) => ({
-    ...lead, utmCampaign: firstTouch.get(lead.id)?.utmCampaign ?? null, utmContent: firstTouch.get(lead.id)?.utmContent ?? null,
+    ...lead,
+    // The legacy campaign link wins when present; otherwise the Meta ad first touch identifies campaign and ad.
+    campaign: lead.campaign ?? (adOrigins.get(lead.id)?.campaign ? { id: adOrigins.get(lead.id)!.campaign!.id, name: adOrigins.get(lead.id)!.campaign!.name } : null),
+    creative: lead.creative ?? (adOrigins.get(lead.id)?.ad ? { id: adOrigins.get(lead.id)!.ad!.id, name: adOrigins.get(lead.id)!.ad!.name } : null),
+    utmCampaign: firstTouch.get(lead.id)?.utmCampaign ?? null, utmContent: firstTouch.get(lead.id)?.utmContent ?? null,
     tags: [...lead.tags.map(({ tag }) => tag.name), ...(tagsByLead.get(lead.id) ?? [])], wins: lead.opportunities.filter((sale) => !sale.deletedAt && sale.status === "WON" && sale.closedAt && sale.closedAt < end).map((sale) => ({ amountCents: Number(sale.amountCents) })),
     receipts: summarizeAcquisitionReceipts(paymentsByLead.get(lead.id) ?? [], start, end),
   }));

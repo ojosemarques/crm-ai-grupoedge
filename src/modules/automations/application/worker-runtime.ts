@@ -24,6 +24,7 @@ import { createTopSendVoiceWorker } from "@/modules/integrations/application/top
 import { createMarketingFormPartialLeadWorker } from "@/modules/marketing-forms/application/marketing-form-partial-lead-service";
 import { getLeadIntakeService } from "@/modules/leads/application/lead-intake-service";
 import { getMetaNativeService } from "@/modules/acquisition-api/application/meta-native-service";
+import { getLeadAdAttributionService } from "@/modules/marketing/application/lead-ad-attribution-service";
 import type { ApplicationConfig } from "@/shared/core/config/application-config";
 import { getDatabaseClient } from "@/shared/core/database/client";
 
@@ -69,6 +70,7 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
         // Availability-critical Meta jobs must run before the one-job serverless batch is exhausted.
         { key: "meta-native-lead-poll", processNext: getMetaNativeService().pollRecentLeads },
         { key: "meta-ads", processNext: getMetaAdsService().processDue },
+        { key: "lead-ad-attribution", processNext: getLeadAdAttributionService().processNext },
         { key: "meta-conversions", processNext: metaConversionWorker.processNext },
         { key: "google-calendar-key-rotation", processNext: googleCalendarKeyRotationWorker.processNext },
         { key: "topsend-voice", processNext: topSendVoiceWorker.processNext },
