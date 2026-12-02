@@ -2,7 +2,7 @@ export const crmMcpToolScopes: Readonly<Record<string, string>> = Object.freeze(
   obter_contexto_crm: "crm:read", listar_leads: "crm:read", consultar_historico_lead: "crm:read",
   consultar_oportunidades: "crm:read", consultar_atividades: "crm:read", consultar_agenda: "crm:read",
   consultar_metas: "crm:read", consultar_forecast: "crm:read", buscar_crm: "crm:read",
-  listar_reunioes: "crm:read", consultar_pipelines: "crm:read", listar_tags: "crm:read", listar_leads_por_tag: "crm:read",
+  listar_reunioes: "crm:read", listar_equipe: "crm:read", consultar_pipelines: "crm:read", listar_tags: "crm:read", listar_leads_por_tag: "crm:read",
   listar_clientes: "crm:read", detalhar_venda_cliente: "crm:read", listar_empresas: "crm:read",
   consultar_dashboard: "metrics:read", detalhar_dashboard: "metrics:read", catalogar_indicadores: "metrics:read",
   consultar_indicadores_integrados: "metrics:read", detalhar_indicador_integrado: "metrics:read",

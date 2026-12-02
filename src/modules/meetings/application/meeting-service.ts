@@ -798,7 +798,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
       ...(query.pipelineId ? { lead: { pipelineId: query.pipelineId } } : {}),
       AND: [meetingOwnerFilter(context, readDecision.scope, allowedCloserIds, query.closerId)],
     };
-    const [rows, total, groups, timeZone] = await Promise.all([
+    const [rows, total, groups, schedulerGroups, timeZone] = await Promise.all([
       options.database.meeting.findMany({
         where,
         orderBy: [{ startsAt: "asc" }, { id: "asc" }],
@@ -809,6 +809,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
           outcome: true, observation: true, qualification: true,
           completedAt: true, noShowAt: true, cancelledAt: true, opportunityId: true,
           owner: { select: { id: true, user: { select: { displayName: true } } } },
+          createdBy: { select: { id: true, type: true, displayName: true, userId: true } },
           lead: {
             select: {
               id: true, fullName: true, jobTitle: true, organizationName: true, stateCode: true,
@@ -821,8 +822,33 @@ export function createMeetingService(options: MeetingServiceOptions) {
       }),
       options.database.meeting.count({ where }),
       options.database.meeting.groupBy({ by: ["ownerMemberId", "status"], where, _count: { _all: true } }),
+      options.database.meeting.groupBy({ by: ["createdByActorId", "status"], where, _count: { _all: true } }),
       workspace(context).then((row) => row.timeZone),
     ]);
+    // Whoever created the meeting booked it: an SDR in the agenda, or the
+    // system when the lead self-booked through a public form.
+    const schedulers = await options.database.actor.findMany({
+      where: { workspaceId: context.workspaceId, id: { in: [...new Set(schedulerGroups.map((group) => group.createdByActorId))] } },
+      select: { id: true, type: true, displayName: true, userId: true },
+    });
+    const schedulerMembers = await options.database.workspaceMember.findMany({
+      where: { workspaceId: context.workspaceId, userId: { in: schedulers.flatMap((actor) => actor.userId ? [actor.userId] : []) } },
+      select: { id: true, userId: true },
+    });
+    const memberByUser = new Map(schedulerMembers.map((member) => [member.userId, member.id]));
+    const scheduledBy = (actor: { id: string; type: string; displayName: string; userId: string | null }) => ({
+      actorId: actor.id, type: actor.type, name: actor.displayName,
+      memberId: actor.userId ? memberByUser.get(actor.userId) ?? null : null,
+    });
+    const schedulerById = new Map(schedulers.map((actor) => [actor.id, scheduledBy(actor)]));
+    const totalsByScheduler = new Map<string, ReturnType<typeof scheduledBy> & { total: number; byStatus: Record<string, number> }>();
+    for (const group of schedulerGroups) {
+      const entry = totalsByScheduler.get(group.createdByActorId)
+        ?? { ...schedulerById.get(group.createdByActorId)!, total: 0, byStatus: {} };
+      entry.total += group._count._all;
+      entry.byStatus[group.status] = group._count._all;
+      totalsByScheduler.set(group.createdByActorId, entry);
+    }
     const owners = await options.database.workspaceMember.findMany({
       where: { workspaceId: context.workspaceId, id: { in: [...new Set(groups.map((group) => group.ownerMemberId))] } },
       select: { id: true, user: { select: { displayName: true } } },
@@ -840,9 +866,11 @@ export function createMeetingService(options: MeetingServiceOptions) {
       timeZone, from: query.from, to: query.to, page: query.page, pageSize: query.pageSize, total,
       hasMore: query.page * query.pageSize < total,
       totalsByOwner: [...totals.values()].sort((left, right) => right.total - left.total),
-      items: rows.map(({ owner, lead, ...meeting }) => ({
+      totalsByScheduler: [...totalsByScheduler.values()].sort((left, right) => right.total - left.total),
+      items: rows.map(({ owner, createdBy, lead, ...meeting }) => ({
         ...meeting,
         owner: { id: owner.id, name: owner.user.displayName },
+        scheduledBy: scheduledBy(createdBy),
         lead: {
           id: lead.id, fullName: lead.fullName, jobTitle: lead.jobTitle, organizationName: lead.organizationName,
           stateCode: lead.stateCode, pipeline: lead.pipeline, stage: lead.currentStage.name,

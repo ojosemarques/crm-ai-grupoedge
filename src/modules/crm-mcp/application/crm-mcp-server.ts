@@ -9,7 +9,7 @@ import { getAdvertisingWorkspaceService } from "@/modules/advertising/applicatio
 import { auditOrigins, actorTypes, processViolationSeverities, processViolationStatuses, processViolationTypes } from "@/modules/audit/domain/audit-contracts";
 import type { CrmMcpIdentity } from "@/modules/crm-mcp/application/crm-mcp-authentication";
 import { readCrmMcpAudit } from "@/modules/crm-mcp/application/crm-mcp-audit";
-import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags } from "@/modules/crm-mcp/application/crm-mcp-leads";
+import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags, readCrmMcpTeam } from "@/modules/crm-mcp/application/crm-mcp-leads";
 import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport } from "@/modules/crm-mcp/application/crm-mcp-finance";
 import { authorizeMarketingFormDefinition, readCrmMcpAttribution, resolveMarketingDays } from "@/modules/crm-mcp/application/crm-mcp-marketing";
 import { crmMcpToolScopes } from "@/modules/crm-mcp/domain/crm-mcp-tool-scopes";
@@ -48,7 +48,7 @@ import { ApplicationError } from "@/shared/core/errors/application-error";
 import { logger } from "@/shared/core/logging/logger";
 import { redactTelemetryValue } from "@/shared/core/security/redaction";
 
-export const CRM_MCP_VERSION = "1.4.0";
+export const CRM_MCP_VERSION = "1.5.0";
 const uuid = z.string().uuid();
 const text = z.string().trim().max(200);
 const date = z.iso.date();
@@ -170,12 +170,13 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
   add("consultar_agenda", "crm:read", "Reuniões, participantes e situação da agenda autorizada.", z.object({ view: z.enum(["day", "week"]).optional(), date: date.optional(), closerId: uuid.optional() }).strict(), (input) => getMeetingService().getAgenda(context, input));
   add("consultar_metas", "crm:read", "Metas, quotas e atingimento por membro, com paginação.", z.object({ planId: uuid.optional(), memberId: uuid.optional(), asOf: timestamp.optional(), ...paging }).strict(), (input) => getGoalService().screen(context, input));
   add("consultar_forecast", "crm:read", "Previsão comercial, ciclos, submissões e comparação de snapshots.", z.object({ cycleId: uuid.optional(), memberId: uuid.optional(), asOf: timestamp.optional(), compareFromId: uuid.optional(), compareToId: uuid.optional(), ...paging }).strict(), (input) => getForecastService().screen(context, input));
-  add("listar_reunioes", "crm:read", "Reuniões por período com status, vendedor, resumo registrado ao concluir (outcome), observação, tier, etapa atual e tags do lead (inclui GREEN/YELLOW/SEM BUDGET). totalsByOwner traz a contagem por vendedor e status do período inteiro. from/to ISO 8601, fim exclusivo, até 93 dias.", z.object({
+  add("listar_reunioes", "crm:read", "Reuniões por período com status, vendedor dono (owner), quem agendou (scheduledBy: o membro que criou a reunião, ou SYSTEM quando o próprio lead marcou pelo formulário), resumo registrado ao concluir (outcome), observação, tier, etapa atual e tags do lead (inclui GREEN/YELLOW/SEM BUDGET). totalsByOwner e totalsByScheduler trazem a contagem por vendedor e por agendador, com status, do período inteiro. from/to ISO 8601, fim exclusivo, até 93 dias.", z.object({
     ...rangeShape,
     statuses: z.array(z.enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"])).max(5).optional(),
     closerId: uuid.optional(), pipelineId: uuid.optional(),
     page: z.number().int().min(1).max(10_000).default(1), pageSize: z.number().int().min(1).max(100).default(50),
   }).strict(), async (input) => { assertCrmMcpPeriod(input); return getMeetingService().listMeetings(context, input); });
+  add("listar_equipe", "crm:read", "Funcionários do workspace (SDRs, closers, gestores e demais) com memberId, cargo, status, se recebem leads e equipes com a função (SDR/CLOSER). Use memberId para cruzar com owner e scheduledBy das reuniões.", z.object({}).strict(), () => readCrmMcpTeam(context));
   add("consultar_pipelines", "crm:read", "Todos os pipelines de leads (Anúncios, Prospecção Ativa e demais) com a quantidade de leads em cada etapa e a saúde da etapa. pipelineId restringe a um pipeline. Para listar os leads de uma etapa, use listar_leads com stages.", z.object({ pipelineId: uuid.optional() }).strict(), (input) => readCrmMcpPipelines(context, input));
   add("listar_tags", "crm:read", "Tags de leads com a quantidade de leads visíveis em cada uma, inclusive o budget do formulário (GREEN BUDGET, YELLOW BUDGET, SEM BUDGET). pipelineId restringe a um pipeline.", z.object({ pipelineId: uuid.optional() }).strict(), (input) => readCrmMcpTags(context, input));
   add("listar_leads_por_tag", "crm:read", "Leads que têm uma tag ativa (nome sem diferenciar maiúsculas), com pipeline, etapa, responsável e todas as tags do lead. Paginado.", z.object({ tag: text.min(1), pipelineId: uuid.optional(), ...paging }).strict(), (input) => readCrmMcpLeadsByTag(context, input));
