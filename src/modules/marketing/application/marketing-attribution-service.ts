@@ -312,14 +312,39 @@ export function createMarketingAttributionService(options: Options) {
       ]),
       loadAcquisitionJourney(options.database, context.workspaceId, periodStart, periodEnd, query),
     ]);
+    const [metaAds, adOrigins, openReviewsByCode, attributionPurpose] = await Promise.all([
+      options.database.integrationConnection.findFirst({ where: { workspaceId: context.workspaceId, providerKey: "META_ADS" }, select: { status: true, enabled: true, lastSucceededAt: true } }),
+      options.database.leadAdAttribution.groupBy({ by: ["status"], where: { workspaceId: context.workspaceId, occurredAt: { gte: periodStart, lt: periodEnd } }, _count: { _all: true } }),
+      options.database.acquisitionDataQualityIssue.groupBy({ by: ["issueCode"], where: { workspaceId: context.workspaceId, status: "OPEN" }, _count: { _all: true } }),
+      options.database.processingPurpose.findFirst({ where: { workspaceId: context.workspaceId, code: "marketing-attribution-analytics", active: true }, select: { id: true } }),
+    ]);
+    const originCount = Object.fromEntries(adOrigins.map((row) => [row.status, row._count._all])) as Record<string, number>;
+    const originTotal = adOrigins.reduce((sum, row) => sum + row._count._all, 0);
+    const metaConnected = metaAds?.enabled === true && metaAds.status === "CONNECTED";
+    const reviewReasons: Record<string, string> = {
+      PRIVACY_REVIEW_REQUIRED: attributionPurpose
+        ? "pontos de contato sem decisão de privacidade ALLOW; revise a finalidade marketing-attribution-analytics e sua base legal"
+        : "pontos de contato bloqueados porque o workspace não tem a finalidade de tratamento marketing-attribution-analytics com base legal ativa (decisão jurídica, LGPD); enquanto isso não entram no modelo de atribuição",
+      LEGACY_EVIDENCE_REVIEW_REQUIRED: "pontos de contato importados de cadastros antigos aguardando revisão manual da evidência",
+    };
     return {
       period: { start: periodStart.toISOString(), end: periodEnd.toISOString(), timeZone: workspace.timeZone },
-      summary: { touchpoints, conversions, openReviews: openReviewCount, latestCoverageBps: lastRuns[0]?.coverageBps ?? null },
+      summary: {
+        touchpoints, conversions, openReviews: openReviewCount, latestCoverageBps: lastRuns[0]?.coverageBps ?? null,
+        externalMedia: { metaAds: metaAds ? { connected: metaConnected, status: metaAds.status, lastSucceededAt: metaAds.lastSucceededAt?.toISOString() ?? null } : null },
+        // First-touch ad origin of leads (ad declared by Meta lead forms or Meta IDs in UTM); independent of the touchpoint model.
+        adOrigin: { leads: originTotal, resolved: originCount.RESOLVED ?? 0, organic: originCount.ORGANIC ?? 0, pending: originCount.PENDING ?? 0, notAvailable: originCount.NOT_AVAILABLE ?? 0, coverageBps: originTotal ? Math.round((originCount.RESOLVED ?? 0) * 10_000 / originTotal) : null },
+        openReviewsByReason: openReviewsByCode.map((row) => ({ issueCode: row.issueCode, count: row._count._all, reason: reviewReasons[row.issueCode] ?? "revisão de qualidade de dados de aquisição" })),
+      },
       models, definitions: { landingPages: definitions[0], forms: definitions[1] }, runs: lastRuns, issues, journey,
       sourceBreakdown: sourceBreakdown.map((row) => ({ ...row, sourceName: leadSources.find((source) => source.id === row.sourceId)?.name ?? "Origem não identificada" })),
-      facts: ["Dados persistidos no workspace", "Modelos versionados; nenhuma mídia externa conectada"],
+      facts: ["Dados persistidos no workspace", metaConnected ? "Mídia externa conectada: Meta Ads (investimento por anúncio); origem de anúncio dos leads em summary.adOrigin" : "Modelos versionados; Meta Ads não conectado"],
       inferences: [] as string[],
-      missingInformation: touchpoints === 0 ? ["touchpoints elegíveis"] : [],
+      missingInformation: [
+        ...(touchpoints === 0 ? ["touchpoints elegíveis"] : []),
+        ...(models.length === 0 ? ["nenhum modelo de atribuição cadastrado: as execuções (AttributionRun) e latestCoverageBps só existem depois de criar um modelo"] : []),
+        ...(attributionPurpose ? [] : ["finalidade marketing-attribution-analytics ausente: pontos de contato ficam em revisão de privacidade e fora do modelo de atribuição"]),
+      ],
       permissions: { canExecute: permissions[0].allowed, canManageModels: permissions[1].allowed, canReview: permissions[2].allowed, canExportEvidence: permissions[3].allowed },
     };
   }

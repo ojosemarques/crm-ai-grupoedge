@@ -93,10 +93,19 @@ export function createStrategyFunnelService(options: Options) {
       options.database.landingPage.findMany({ where: { workspaceId: context.workspaceId, deletedAt: null }, select: { id: true, name: true, canonicalUrl: true }, orderBy: { name: "asc" } }),
       options.database.marketingForm.findMany({ where: { workspaceId: context.workspaceId, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
       options.database.pipeline.findMany({ where: { workspaceId: context.workspaceId, deletedAt: null }, select: { id: true, name: true, stages: { where: { deletedAt: null }, select: { id: true, name: true, position: true }, orderBy: { position: "asc" } } }, orderBy: { name: "asc" } }),
-      options.database.marketingPerformanceFact.aggregate({ where: { workspaceId: context.workspaceId, status: "CONFIRMED", periodStart: { gte: query.periodStart, lt: query.periodEnd } }, _sum: { spendCents: true } }),
+      // Each sync writes a new revision of the same day; only the latest revision is the current spend.
+      options.database.$queryRaw<{ spendCents: bigint | null }[]>(Prisma.sql`
+        SELECT SUM(fact."spendCents")::bigint AS "spendCents" FROM "marketing_performance_facts" AS fact
+        INNER JOIN (
+          SELECT "grainKey", MAX("revision") AS "revision" FROM "marketing_performance_facts"
+          WHERE "workspaceId" = ${context.workspaceId}::uuid AND "periodStart" >= ${query.periodStart} AND "periodStart" < ${query.periodEnd}
+          GROUP BY "grainKey"
+        ) AS latest ON latest."grainKey" = fact."grainKey" AND latest."revision" = fact."revision"
+        WHERE fact."workspaceId" = ${context.workspaceId}::uuid AND fact."status" = 'CONFIRMED' AND fact."currency" = 'BRL'
+          AND fact."periodStart" >= ${query.periodStart} AND fact."periodStart" < ${query.periodEnd}`),
       options.authorization.authorize(context, PermissionKeys.MARKETING_DEFINITIONS_MANAGE, resource(context)),
     ]);
-    const totalSpend = spend._sum.spendCents ?? 0n;
+    const totalSpend = spend[0]?.spendCents ?? 0n;
     const parsedRows = rows.flatMap((row) => {
       const parsed = strategyFunnelDefinitionSchema.safeParse(row.definition);
       return parsed.success ? [{ row, definition: parsed.data }] : [];

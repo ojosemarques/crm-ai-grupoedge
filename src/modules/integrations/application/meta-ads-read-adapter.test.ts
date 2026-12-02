@@ -160,15 +160,19 @@ describe("CRM-40 adaptador Meta Ads somente leitura", () => {
       const ids = batch.map((operation) => operation.relative_url.split("?")[0]);
       if (path.endsWith("/act_123456")) return ok({ id: "act_123456", account_id: "123456", name: "Conta A", account_status: 1, currency: "BRL", timezone_name: "America/Sao_Paulo" });
       if (ids.join(",") === "200001") return ok([{ code: 200, body: JSON.stringify({ id: "200001", account_id: "123456", name: "Campanha", status: "ACTIVE", start_time: "2026-09-01T00:00:00-0300" }) }]);
+      if (ids.join(",") === "400001" && batch[0]!.relative_url.includes("created_time")) return ok([{ code: 200, body: JSON.stringify({ id: "400001", created_time: "2026-08-30T10:00:00-0300", effective_status: "ACTIVE", creative: { id: "500001", object_type: "VIDEO", title: "Título", body: "Texto principal", call_to_action_type: "LEARN_MORE", thumbnail_url: "https://cdn.example/thumb.jpg", video_id: "900001", object_story_spec: { video_data: { call_to_action: { type: "LEARN_MORE", value: { link: "https://site.example/?utm_content=400001" } } } } } }) }]);
+      if (ids.join(",") === "300001" && batch[0]!.relative_url.includes("targeting")) return ok([{ code: 200, body: JSON.stringify({ id: "300001", effective_status: "PAUSED", optimization_goal: "LEAD_GENERATION", daily_budget: "5000", targeting: { age_min: 30, age_max: 65, geo_locations: { countries: ["BR"] }, publisher_platforms: ["instagram"] } }) }]);
       if (ids.join(",") === "300001") return ok([{ code: 200, body: JSON.stringify({ id: "300001", campaign_id: "200001", name: "Conjunto", status: "PAUSED" }) }]);
       if (ids.join(",") === "400001") return ok([{ code: 200, body: JSON.stringify({ id: "400001", adset_id: "300001", name: "Anúncio", status: "ACTIVE", creative: { id: "500001", name: "Criativo" } }) }]);
       if (!path.endsWith("/insights")) throw new Error("Unexpected full catalog request");
-      return ok({ data: [{ account_id: "123456", account_name: "Conta A", account_currency: "BRL", campaign_id: "200001", campaign_name: "Campanha", adset_id: "300001", adset_name: "Conjunto", ad_id: "400001", ad_name: "Anúncio", date_start: "2026-09-01", date_stop: "2026-09-01", spend: "10.25", impressions: "100", clicks: "8", actions: [{ action_type: "lead", value: "2" }] }] });
+      return ok({ data: [{ account_id: "123456", account_name: "Conta A", account_currency: "BRL", campaign_id: "200001", campaign_name: "Campanha", adset_id: "300001", adset_name: "Conjunto", ad_id: "400001", ad_name: "Anúncio", date_start: "2026-09-01", date_stop: "2026-09-01", spend: "10.25", impressions: "100", clicks: "8", actions: [{ action_type: "lead", value: "2" }], video_p25_watched_actions: [{ action_type: "video_view", value: "40" }], video_avg_time_watched_actions: [{ action_type: "video_view", value: "7.6" }] }] });
     };
     const result = await new MetaAdsReadAdapter({ fetcher }).pull(config, credentials, { since: "2026-09-01", until: "2026-09-02" });
     expect(result.hierarchy).toMatchObject({ accounts: [{ id: "act_123456" }], campaigns: [{ id: "200001" }], adSets: [{ id: "300001" }], ads: [{ id: "400001" }] });
-    expect(result.insights[0]).toMatchObject({ spend: "10.25", actions: [{ action_type: "lead", value: "2" }] });
-    expect(methods).toEqual(["GET", "GET", "POST", "POST", "POST"]);
+    expect(result.insights[0]!.actions).toEqual([{ action_type: "lead", value: "2" }, { action_type: "video_p25", value: "40" }, { action_type: "video_avg_time_seconds", value: "8" }]);
+    expect(result.hierarchy.ads[0]).toMatchObject({ details: { format: "video", title: "Título", body: "Texto principal", callToAction: "LEARN_MORE", linkUrl: "https://site.example/?utm_content=400001", thumbnailUrl: "https://cdn.example/thumb.jpg", videoId: "900001", effectiveStatus: "ACTIVE" } });
+    expect(result.hierarchy.adSets[0]).toMatchObject({ details: { optimizationGoal: "LEAD_GENERATION", dailyBudgetCents: 5000, audience: { ageMin: 30, ageMax: 65, countries: ["BR"] }, placements: { publisherPlatforms: ["instagram"], automatic: false } } });
+    expect(methods).toEqual(["GET", "GET", "POST", "POST", "POST", "POST", "POST"]);
   });
 
   it("não varre catálogo em período sem entrega e rejeita insights de outra conta", async () => {
@@ -219,8 +223,8 @@ describe("CRM-40 adaptador Meta Ads somente leitura", () => {
       return ok(ids.map((id) => ({ code: 200, body: JSON.stringify(objects.get(id)) })));
     } });
     const result = await adapter.pull(config, credentials, { since: "2026-09-01", until: "2026-09-01" });
-    expect(batches.map((batch) => batch.length)).toEqual([1, 1, 50, 1]);
+    expect(batches.map((batch) => batch.length)).toEqual([1, 1, 50, 1, 50, 1, 1]);
     expect(result.hierarchy.ads).toHaveLength(51);
-    expect(result.requestCount).toBe(6);
+    expect(result.requestCount).toBe(9);
   });
 });

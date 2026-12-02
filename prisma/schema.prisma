@@ -2820,6 +2820,7 @@ model Workspace {
 
   commercialCompensationPolicies CommercialCompensationPolicy[]
 
+  leadAdAttributions LeadAdAttribution[]
   @@map("workspaces")
 }
 
@@ -12263,9 +12264,13 @@ model MarketingAdGroup {
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?            @db.Timestamptz(3)
 
+  details          Json?
+  detailsSyncedAt  DateTime?            @db.Timestamptz(3)
+
   @@unique([workspaceId, id])
   @@unique([workspaceId, campaignId, key])
   @@index([workspaceId, campaignId, status, deletedAt])
+  @@index([workspaceId, key])
   @@map("marketing_ad_groups")
 }
 
@@ -12282,10 +12287,59 @@ model MarketingAd {
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?            @db.Timestamptz(3)
 
+  details          Json?
+  detailsSyncedAt  DateTime?            @db.Timestamptz(3)
+
   @@unique([workspaceId, id])
   @@unique([workspaceId, adGroupId, key])
   @@index([workspaceId, adGroupId, status, deletedAt])
+  @@index([workspaceId, key])
   @@map("marketing_ads")
+}
+
+enum LeadAdAttributionStatus {
+  PENDING
+  RESOLVED
+  ORGANIC
+  NOT_AVAILABLE
+}
+
+/// First touch of a lead from paid media. Written once and never overwritten:
+/// meetings, opportunities and sales inherit it through the lead.
+model LeadAdAttribution {
+  id               String                  @id @default(uuid()) @db.Uuid
+  workspaceId      String                  @db.Uuid
+  leadId           String                  @db.Uuid
+  status           LeadAdAttributionStatus @default(PENDING)
+  evidence         String
+  provider         String                  @default("META")
+  platform         String?
+  leadgenId        String?
+  formKey          String?
+  pageKey          String?
+  campaignKey      String?
+  adSetKey         String?
+  adKey            String?
+  utmSource        String?
+  utmMedium        String?
+  utmCampaign      String?
+  utmContent       String?
+  utmTerm          String?
+  occurredAt       DateTime                @db.Timestamptz(3)
+  attempts         Int                     @default(0)
+  nextAttemptAt    DateTime?               @db.Timestamptz(3)
+  lastErrorCode    String?
+  resolvedAt       DateTime?               @db.Timestamptz(3)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(3)
+
+  workspace        Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, leadId])
+  @@index([workspaceId, status, nextAttemptAt])
+  @@index([workspaceId, adKey])
+  @@index([workspaceId, campaignKey])
+  @@map("lead_ad_attributions")
 }
 
 model MarketingCreative {

@@ -8,7 +8,7 @@ export const crmMcpToolScopes: Readonly<Record<string, string>> = Object.freeze(
   consultar_indicadores_integrados: "metrics:read", detalhar_indicador_integrado: "metrics:read",
   consultar_receita: "metrics:read", detalhar_receita: "metrics:read",
   consultar_auditoria: "audit:read", consultar_integracoes: "integrations:read",
-  consultar_meta_ads: "integrations:read", consultar_aquisicao: "metrics:read",
+  consultar_meta_ads: "integrations:read", consultar_aquisicao: "metrics:read", consultar_funil_midia: "metrics:read", listar_anuncios_meta: "metrics:read",
   consultar_google_ads: "integrations:read",
   consultar_funis_marketing: "metrics:read", consultar_atribuicao_marketing: "metrics:read",
   listar_formularios_marketing: "crm:read", consultar_formulario_marketing: "crm:read", consultar_formularios_nativos: "crm:read",

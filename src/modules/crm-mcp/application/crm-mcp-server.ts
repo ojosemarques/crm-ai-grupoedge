@@ -9,6 +9,7 @@ import { getAdvertisingWorkspaceService } from "@/modules/advertising/applicatio
 import { auditOrigins, actorTypes, processViolationSeverities, processViolationStatuses, processViolationTypes } from "@/modules/audit/domain/audit-contracts";
 import type { CrmMcpIdentity } from "@/modules/crm-mcp/application/crm-mcp-authentication";
 import { readCrmMcpAudit } from "@/modules/crm-mcp/application/crm-mcp-audit";
+import { assertMediaPeriod, listMetaAds, mediaLevels, readMediaFunnel, shapeAcquisitionScreen } from "@/modules/crm-mcp/application/crm-mcp-media";
 import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags, readCrmMcpTeam } from "@/modules/crm-mcp/application/crm-mcp-leads";
 import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport } from "@/modules/crm-mcp/application/crm-mcp-finance";
 import { authorizeMarketingFormDefinition, readCrmMcpAttribution, resolveMarketingDays } from "@/modules/crm-mcp/application/crm-mcp-marketing";
@@ -48,7 +49,7 @@ import { ApplicationError } from "@/shared/core/errors/application-error";
 import { logger } from "@/shared/core/logging/logger";
 import { redactTelemetryValue } from "@/shared/core/security/redaction";
 
-export const CRM_MCP_VERSION = "1.5.0";
+export const CRM_MCP_VERSION = "1.6.0";
 const uuid = z.string().uuid();
 const text = z.string().trim().max(200);
 const date = z.iso.date();
@@ -118,6 +119,16 @@ export function summarizeCrmMcpDashboard(value: unknown): unknown {
   }));
 }
 
+// Definitions behind numbers that look alike but answer different questions in Marketing > Anúncios e funil.
+const ACQUISITION_DEFINITIONS = [
+  { id: "media.spendCents", definition: "Investimento confirmado da Meta: soma da revisão mais recente de cada dia por anúncio. Cada coleta (~16 min) cria nova revisão do mesmo dia; somar todas as revisões multiplica o gasto (corrigido em consultar_funis_marketing em 02/12/2026)." },
+  { id: "media.reportedLeads", definition: "Leads que a Meta atribui aos anúncios (ações de lead por anúncio e dia, janela de atribuição da Meta). Pode diferir dos leads do CRM: a Meta conta por data de impressão/clique, inclui leads de teste e não conhece leads de site ou quiz." },
+  { id: "mediaBreakdown.campaign.reportedLeads", definition: "Mesma métrica acima somada por campanha; linhas sem campanha identificada ficam em Não identificado. A soma por conta (ex.: Conta8) cobre só os anúncios daquela conta." },
+  { id: "advertisingFunnel.crmLeads.total", definition: "Leads recebidos no CRM no pipeline Anúncios pela data de chegada (inclui formulário nativo Meta, formulários do site e quizzes), excluindo apagados e leads marcados fora das métricas." },
+  { id: "advertisingFunnel.byDimension.creative", definition: "Anúncio Meta de primeiro toque do lead: informado pela Meta no formulário nativo ou pelos IDs Meta em utm_content/utm_campaign/utm_term. Não usa nomes." },
+  { id: "consultar_funil_midia", definition: "Investimento por anúncio/conjunto/campanha cruzado com leads de Anúncios do período e seus resultados (reunião, proposta, venda, receita). Custos por etapa = investimento ÷ quantidade da etapa." },
+] as const;
+
 export function createCrmMcpServer(identity: CrmMcpIdentity) {
   const { context } = identity;
   const server = new McpServer({ name: "Grupo Edge CRM", version: CRM_MCP_VERSION }, {
@@ -158,7 +169,7 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
   }));
   add("consultar_dashboard", "metrics:read", "KPIs, conversões, funil, comparações e séries do dashboard oficial, sem listas de evidências. Use detalhar_dashboard com os IDs retornados. CUSTOM exige fromDate/toDate YYYY-MM-DD.", z.object(periodShape).strict(), async (input) => { assertCrmMcpPeriod(input); return summarizeCrmMcpDashboard(await getDashboardMetricsService().getScreen(context, input)); });
   add("detalhar_dashboard", "metrics:read", "Registros que compõem um indicador do dashboard; use view retornado pelo dashboard e paginação.", z.object({ ...periodShape, view: text.min(1), ...paging }).strict(), async (input) => { assertCrmMcpPeriod(input); return getDashboardMetricsService().getDrilldown(context, input); });
-  add("catalogar_indicadores", "metrics:read", "Definições, fórmulas, unidades, fontes e limitações dos indicadores integrados e de receita.", z.object({}).strict(), async () => ({ integrated: { version: INTEGRATED_METRIC_REGISTRY_VERSION, metrics: integratedMetricRegistry }, revenue: await getRevenueMetricsService().getCatalog(context) }));
+  add("catalogar_indicadores", "metrics:read", "Definições, fórmulas, unidades, fontes e limitações dos indicadores integrados e de receita.", z.object({}).strict(), async () => ({ integrated: { version: INTEGRATED_METRIC_REGISTRY_VERSION, metrics: integratedMetricRegistry }, revenue: await getRevenueMetricsService().getCatalog(context), acquisition: ACQUISITION_DEFINITIONS }));
   add("consultar_indicadores_integrados", "metrics:read", "Indicadores comerciais reconciliados por período ISO 8601 e filtros. Intervalo [from,to), até 93 dias.", metricQuery, async (input) => { assertCrmMcpPeriod(input); return getMetricsService().getIntegratedOverview(context, input); });
   add("detalhar_indicador_integrado", "metrics:read", "Fatos de origem paginados de um metricId do catálogo. Continue com nextCursor.", z.object({ metricId: text.min(1), query: metricQuery, cursor: uuid.optional(), limit: z.number().int().min(1).max(100).default(50) }).strict(), async (input) => { assertCrmMcpPeriod(input.query); return getMetricsService().getIntegratedDrilldown(context, input); });
   add("consultar_receita", "metrics:read", "MRR, ARR, caixa, bookings, retenção, coortes, qualidade, séries e comparação da camada oficial de receita.", z.object(periodShape).strict(), async (input) => { assertCrmMcpPeriod(input); return getRevenueMetricsService().getScreen(context, input); });
@@ -199,9 +210,27 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
   add("consultar_integracoes", "integrations:read", "Conexões, capacidades e situação das integrações; credenciais nunca são retornadas.", z.object({}).strict(), () => getIntegrationPlatformService().list(context));
   add("consultar_meta_ads", "integrations:read", "Contas Meta Ads conectadas, seleção da coleta, última sincronização e erros seguros. Não retorna credenciais nem executa sincronização.", z.object({}).strict(), () => getMetaAdsService().screen(context));
   add("consultar_google_ads", "integrations:read", "Estado do Google Ads, contas selecionadas, hierarquia, últimas sincronizações, cursor e configuração operacional.", z.object({}).strict(), () => getGoogleAdsService().screen(context));
-  add("consultar_aquisicao", "metrics:read", "Marketing > Anúncios e funil: mídia paga, investimento, série, campanhas e criativos, páginas, funil do CRM, importações e reconciliação. Datas locais inclusivas.", marketingDays, async (input) => {
+  add("consultar_aquisicao", "metrics:read", "Marketing > Anúncios e funil: mídia paga, investimento, série, campanhas e criativos, páginas, funil do CRM, importações e reconciliação. Datas locais inclusivas. modo=resumo (padrão) traz totais e as N maiores linhas de cada lista; modo=completo pagina todas as listas com o mesmo cursor até paging.nextCursor=null. No funil, creative = anúncio Meta de primeiro toque. Para custo por etapa por campanha, conjunto ou anúncio use consultar_funil_midia.", marketingDays.extend({
+    modo: z.enum(["resumo", "completo"]).default("resumo"), limit: z.number().int().min(1).max(100).default(20), cursor: z.string().regex(/^[0-9]{1,6}$/).optional(),
+  }), async ({ modo, limit, cursor, ...input }) => {
     assertCrmMcpPeriod({ fromDate: input.periodStart, toDate: input.periodEnd });
-    return getMediaPerformanceService().getScreen(context, input);
+    return shapeAcquisitionScreen(await getMediaPerformanceService().getScreen(context, input) as unknown as Record<string, unknown>, { modo, limit, cursor });
+  });
+  add("listar_anuncios_meta", "metrics:read", "Anúncios (level=ad) ou conjuntos (level=adset) da Meta sincronizados, só leitura. Anúncio: formato (image, video, carousel), título, texto principal, CTA, URL de destino, miniatura, vídeo, data de criação, status efetivo, conjunto e campanha pai. Conjunto: status, objetivo de otimização, cobrança, lance, orçamento diário ou total em centavos, público (idade, gênero, locais, públicos, interesses) e posicionamentos. Filtros por IDs Meta; pagine com cursor. details é preenchido a cada coleta a partir desta versão.", z.object({
+    level: z.enum(["ad", "adset"]).default("ad"), accountId: z.string().regex(/^(?:act_)?[0-9]{3,40}$/).optional(),
+    campaignId: z.string().regex(/^[0-9]{6,30}$/).optional(), adsetId: z.string().regex(/^[0-9]{6,30}$/).optional(), adId: z.string().regex(/^[0-9]{6,30}$/).optional(),
+    limit: z.number().int().min(1).max(100).default(25), cursor: z.string().regex(/^[0-9]{1,6}$/).optional(),
+  }).strict(), (input) => listMetaAds(context, input));
+  add("consultar_funil_midia", "metrics:read", "Funil de Anúncios por campanha, conjunto ou anúncio Meta (level): investimento, impressões, cliques, leads reportados pela Meta, leads no CRM, reuniões agendadas, realizadas, no-show, propostas, vendas, receita contratada e recebida, custo por lead, por reunião realizada e por venda, e ROAS (contratado e recebido, em pontos-base). Filtros por IDs Meta: accountId (act_…), campaignId, adsetId, adId. Datas locais inclusivas, até 93 dias. resumo=true traz totais e as N maiores linhas; sem resumo, pagine com cursor até nextCursor=null. coverage mostra quantos leads da coorte têm anúncio identificado.", z.object({
+    periodStart: date, periodEnd: date, level: z.enum(mediaLevels).default("ad"),
+    accountId: z.string().regex(/^(?:act_)?[0-9]{3,40}$/).optional(), campaignId: z.string().regex(/^[0-9]{6,30}$/).optional(),
+    adsetId: z.string().regex(/^[0-9]{6,30}$/).optional(), adId: z.string().regex(/^[0-9]{6,30}$/).optional(),
+    limit: z.number().int().min(1).max(100).default(25), cursor: z.string().regex(/^[0-9]{1,6}$/).optional(), resumo: z.boolean().default(false),
+  }).strict(), async ({ periodStart, periodEnd, ...input }) => {
+    assertCrmMcpPeriod({ fromDate: periodStart, toDate: periodEnd });
+    const period = await resolveMarketingDays(context, { periodStart, periodEnd });
+    assertMediaPeriod(period.periodStart, period.periodEnd);
+    return { periodStart, periodEnd, ...await readMediaFunnel(context, { ...input, start: period.periodStart, end: period.periodEnd }) };
   });
   add("consultar_funis_marketing", "metrics:read", "Funis de estratégia com etapas de página, formulário, WhatsApp e CRM, volumes, conversões, custo e cobertura. Datas locais inclusivas.", marketingDays, async (input) => {
     assertCrmMcpPeriod({ fromDate: input.periodStart, toDate: input.periodEnd });

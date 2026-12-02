@@ -36,6 +36,10 @@ it("counts CRM leads by completion without adding anonymous responses to the CRM
     commercialContract: { findMany: vi.fn().mockResolvedValue([{ id: "contract", opportunityId: "opportunity" }]) },
     invoice: { findMany: vi.fn().mockResolvedValue([{ id: "invoice", contractId: "contract", currency: "BRL" }]) },
     payment: { findMany: vi.fn().mockResolvedValue([]) },
+    leadAdAttribution: { findMany: vi.fn().mockResolvedValue([]) },
+    marketingAd: { findMany: vi.fn().mockResolvedValue([]) },
+    marketingAdGroup: { findMany: vi.fn().mockResolvedValue([]) },
+    marketingCampaign: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const database = {
     $transaction: (run: (tx: typeof transaction) => unknown) => run(transaction),

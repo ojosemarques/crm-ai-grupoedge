@@ -173,6 +173,11 @@ function metricComparable(input: Readonly<{ values: Record<string, bigint>; avai
   };
 }
 
+// Ads and ad sets carry optional read-only descriptions collected with the hierarchy.
+function detailData(row: Readonly<Record<string, unknown>>, now: Date) {
+  return row.details ? { details: JSON.parse(JSON.stringify(row.details)) as Prisma.InputJsonValue, detailsSyncedAt: now } : {};
+}
+
 export function createMetaAdsService(options: Options) {
   const authorization = getAuthorizationService();
   const authorize = (context: AuthenticatedContext, permission: PermissionKey) => authorization.assertAuthorized(context, permission, resource(context));
@@ -321,14 +326,14 @@ export function createMetaAdsService(options: Options) {
     const adSetByExternal = new Map<string, { id: string }>();
     for (const row of payload.hierarchy.adSets) {
       const campaign = campaignByExternal.get(row.campaign_id); if (!campaign) continue;
-      const item = await tx.marketingAdGroup.upsert({ where: { workspaceId_campaignId_key: { workspaceId: context.workspaceId, campaignId: campaign.id, key: row.id } }, create: { workspaceId: context.workspaceId, campaignId: campaign.id, key: row.id, name: row.name, status: normalizeMetaMediaStatus(row.status), createdByActorId: context.actorId, updatedByActorId: context.actorId }, update: { name: row.name, status: normalizeMetaMediaStatus(row.status), updatedByActorId: context.actorId } });
+      const item = await tx.marketingAdGroup.upsert({ where: { workspaceId_campaignId_key: { workspaceId: context.workspaceId, campaignId: campaign.id, key: row.id } }, create: { workspaceId: context.workspaceId, campaignId: campaign.id, key: row.id, name: row.name, status: normalizeMetaMediaStatus(row.status), ...detailData(row, now), createdByActorId: context.actorId, updatedByActorId: context.actorId }, update: { name: row.name, status: normalizeMetaMediaStatus(row.status), ...detailData(row, now), updatedByActorId: context.actorId } });
       adSetByExternal.set(row.id, item); await map(tx, context, connectionId, "meta_adset", row.id, "MARKETING_AD_GROUP", item.id, config.graphApiVersion, now);
     }
     const adByExternal = new Map<string, { id: string }>();
     const creativeByAdExternal = new Map<string, { id: string }>();
     for (const row of payload.hierarchy.ads) {
       const adSet = adSetByExternal.get(row.adset_id); if (!adSet) continue;
-      const item = await tx.marketingAd.upsert({ where: { workspaceId_adGroupId_key: { workspaceId: context.workspaceId, adGroupId: adSet.id, key: row.id } }, create: { workspaceId: context.workspaceId, adGroupId: adSet.id, key: row.id, name: row.name, status: normalizeMetaMediaStatus(row.status), createdByActorId: context.actorId, updatedByActorId: context.actorId }, update: { name: row.name, status: normalizeMetaMediaStatus(row.status), updatedByActorId: context.actorId } });
+      const item = await tx.marketingAd.upsert({ where: { workspaceId_adGroupId_key: { workspaceId: context.workspaceId, adGroupId: adSet.id, key: row.id } }, create: { workspaceId: context.workspaceId, adGroupId: adSet.id, key: row.id, name: row.name, status: normalizeMetaMediaStatus(row.status), ...detailData(row, now), createdByActorId: context.actorId, updatedByActorId: context.actorId }, update: { name: row.name, status: normalizeMetaMediaStatus(row.status), ...detailData(row, now), updatedByActorId: context.actorId } });
       adByExternal.set(row.id, item); await map(tx, context, connectionId, "meta_ad", row.id, "MARKETING_AD", item.id, config.graphApiVersion, now);
       if (row.creative) {
         const campaignExternal = payload.insights.find((insight) => insight.ad_id === row.id)?.campaign_id; const campaign = campaignExternal ? campaignByExternal.get(campaignExternal) : undefined;

@@ -1,5 +1,7 @@
 import { createHmac } from "node:crypto";
 import { z, type ZodType } from "zod";
+import { META_AD_DETAIL_FIELDS, META_ADSET_DETAIL_FIELDS, META_VIDEO_INSIGHT_FIELDS, metaVideoActions, normalizeMetaAdDetails, normalizeMetaAdSetDetails } from "@/modules/integrations/domain/meta-ads-details";
+import { logger } from "@/shared/core/logging/logger";
 import {
   META_ADS_ACCESS_TOKEN_ALIAS,
   META_ADS_ADAPTER_KEY,
@@ -238,7 +240,21 @@ export class MetaAdsReadAdapter {
     for (const accountId of config.selectedAccountIds) {
       const credentials = credentialsFor(primaryCredentials, accountId);
       const account = metaAdsAccountSchema.parse(await this.#request(config, credentials, `/${accountId}`, { fields: "id,account_id,name,account_status,currency,timezone_name" }));
-      const insightPage = await this.#all(config, credentials, `/${accountId}/insights`, "account_id,account_name,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,date_start,date_stop,spend,impressions,reach,clicks,inline_link_clicks,actions,action_values", metaAdsInsightSchema, { level: "ad", time_increment: "1", time_range: JSON.stringify({ since: window.since, until: window.until }) });
+      const insightFields = "account_id,account_name,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,date_start,date_stop,spend,impressions,reach,clicks,inline_link_clicks,actions,action_values";
+      const insightParams = { level: "ad", time_increment: "1", time_range: JSON.stringify({ since: window.since, until: window.until }) };
+      let insightPage: { rows: MetaAdsInsight[]; requests: number };
+      try {
+        insightPage = await this.#all(config, credentials, `/${accountId}/insights`, `${insightFields},${META_VIDEO_INSIGHT_FIELDS.join(",")}`, metaAdsInsightSchema, insightParams);
+      } catch (error) {
+        // Video metrics are optional: an account that refuses them still syncs spend and leads.
+        if (!(error instanceof MetaAdsAdapterError) || !["PERMANENT", "INVALID_PAYLOAD"].includes(error.failure.classification)) throw error;
+        logger.warn({ event: "meta_ads.video_metrics_unavailable", code: error.failure.code }, "Métricas de vídeo indisponíveis; coleta segue sem elas.");
+        insightPage = await this.#all(config, credentials, `/${accountId}/insights`, insightFields, metaAdsInsightSchema, insightParams);
+      }
+      insightPage = { ...insightPage, rows: insightPage.rows.map((row) => {
+        const video = metaVideoActions(row as Record<string, unknown>);
+        return video.length ? { ...row, actions: [...(row.actions ?? []), ...video] } : row;
+      }) };
       const canonicalAccountId = account.account_id ?? account.id.slice("act_".length);
       if (account.id !== accountId || insightPage.rows.some((row) => row.account_id !== canonicalAccountId)) throw new MetaAdsAdapterError({ classification: "INVALID_PAYLOAD", code: "META_ACCOUNT_ID_MISMATCH", safeMessage: "A Meta retornou dados de outra conta. Nenhum dado foi importado." });
       // Read only hierarchy referenced by this window, never the entire account
@@ -248,8 +264,22 @@ export class MetaAdsReadAdapter {
       const adPage = await this.#nodes(config, credentials, insightPage.rows.map((row) => row.ad_id), "id,adset_id,name,status,creative{id,name}", metaAdsAdSchema);
       const campaignIds = new Set(campaignPage.rows.map((row) => row.id)); const adSetIds = new Set(adSetPage.rows.map((row) => row.id));
       if (campaignPage.rows.some((row) => row.account_id && row.account_id !== canonicalAccountId) || adSetPage.rows.some((row) => !campaignIds.has(row.campaign_id)) || adPage.rows.some((row) => !adSetIds.has(row.adset_id))) throw new MetaAdsAdapterError({ classification: "INVALID_PAYLOAD", code: "META_HIERARCHY_MISMATCH", safeMessage: "A hierarquia Meta não corresponde à conta e ao período solicitados." });
-      requestCount += campaignPage.requests + adSetPage.requests + adPage.requests + insightPage.requests + 1;
-      campaigns.push(...campaignPage.rows); adSets.push(...adSetPage.rows); ads.push(...adPage.rows); insights.push(...insightPage.rows);
+      // Creative and ad set descriptions are best effort and never block spend collection.
+      const details = async (ids: readonly string[], fields: string) => {
+        try { return await this.#nodes(config, credentials, ids, fields, z.object({ id: z.string() }).passthrough()); }
+        catch (error) {
+          logger.warn({ event: "meta_ads.details_unavailable", code: error instanceof MetaAdsAdapterError ? error.failure.code : "UNKNOWN" }, "Detalhes de anúncio ou conjunto indisponíveis nesta coleta.");
+          return { rows: [] as { id: string }[], requests: 0 };
+        }
+      };
+      const [adDetails, adSetDetails] = [await details(adPage.rows.map((row) => row.id), META_AD_DETAIL_FIELDS), await details(adSetPage.rows.map((row) => row.id), META_ADSET_DETAIL_FIELDS)];
+      const adDetailById = new Map(adDetails.rows.map((row) => [row.id, normalizeMetaAdDetails(row as Record<string, unknown>)]));
+      const adSetDetailById = new Map(adSetDetails.rows.map((row) => [row.id, normalizeMetaAdSetDetails(row as Record<string, unknown>)]));
+      requestCount += campaignPage.requests + adSetPage.requests + adPage.requests + insightPage.requests + adDetails.requests + adSetDetails.requests + 1;
+      campaigns.push(...campaignPage.rows);
+      adSets.push(...adSetPage.rows.map((row) => adSetDetailById.has(row.id) ? { ...row, details: adSetDetailById.get(row.id) } : row));
+      ads.push(...adPage.rows.map((row) => adDetailById.has(row.id) ? { ...row, details: adDetailById.get(row.id) } : row));
+      insights.push(...insightPage.rows);
       accounts.push(account);
     }
     return { hierarchy: { accounts, campaigns, adSets, ads }, insights, requestCount };
