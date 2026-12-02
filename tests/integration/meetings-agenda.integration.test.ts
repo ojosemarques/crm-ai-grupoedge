@@ -289,6 +289,27 @@ describe("agenda interna e reuniões", () => {
     await expect(meetings().act(viewerContext, { ...input, expectedRevision: 3 })).rejects.toThrow();
   });
 
+  it("closer abre pela agenda a ficha do lead da própria reunião mesmo com outro dono, só em leitura", async () => {
+    clock = new Date("2035-02-10T15:00:00.000Z");
+    const lead = await qualifyLead("Lead de outro vendedor com reunião do closer");
+    await database.lead.update({ where: { id: lead.leadId }, data: { ownerMemberId: closer2Id } });
+    await schedule(lead.leadId, managerContext, "2035-02-27T09:00", closer1Id);
+    const closer = await contextByMember(closer1Id);
+    const cardServices = { database, authorization, now: () => clock };
+    await expect(Promise.all([
+      createOperationalHistoryService(cardServices).getLeadOperations(closer, { leadId: lead.leadId }),
+      createFreeQualificationService(cardServices).getScreen(closer, { leadId: lead.leadId }),
+      createLeadScoringService(cardServices).getScore(closer, { leadId: lead.leadId }),
+      createPreSalesPipelineService(cardServices).getLeadState(closer, { leadId: lead.leadId }),
+      meetings().getLeadMeetings(closer, { leadId: lead.leadId }),
+      createOpportunityService(cardServices).getLeadScreen(closer, { leadId: lead.leadId }),
+    ])).resolves.toHaveLength(6);
+    await expect(createFreeQualificationService(cardServices).create(closer, { leadId: lead.leadId, content: "Escrita em lead alheio não autorizada" })).rejects.toBeInstanceOf(AccessDeniedError);
+    const unlinked = await qualifyLead("Lead de outro vendedor sem reunião do closer");
+    await database.lead.update({ where: { id: unlinked.leadId }, data: { ownerMemberId: closer2Id } });
+    await expect(createOperationalHistoryService(cardServices).getLeadOperations(closer, { leadId: unlinked.leadId })).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+
   it("agenda reunião para lead novo sem resumo, detalhes ou PACTO", async () => {
     sequence += 1;
     const created = await createLeadIntakeService({ database, authorization, now: () => clock }).intake({

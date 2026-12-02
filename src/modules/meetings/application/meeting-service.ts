@@ -896,7 +896,17 @@ export function createMeetingService(options: MeetingServiceOptions) {
       },
     });
     if (!lead) notFound("Lead não encontrado.");
-    await options.authorization.assertAuthorized(context, PermissionKeys.MEETINGS_READ, leadResource(context.workspaceId, lead));
+    const leadRead = await options.authorization.authorize(context, PermissionKeys.MEETINGS_READ, leadResource(context.workspaceId, lead));
+    if (!leadRead.allowed) {
+      // A closer opens the lead from their own meeting even when another seller owns the lead.
+      const ownMeeting = await options.database.meeting.findFirst({
+        where: { workspaceId: context.workspaceId, leadId: lead.id, ownerMemberId: context.memberId, deletedAt: null },
+        select: { id: true, ownerMemberId: true },
+      });
+      await options.authorization.assertAuthorized(context, PermissionKeys.MEETINGS_READ, ownMeeting
+        ? meetingResource(context.workspaceId, ownMeeting)
+        : leadResource(context.workspaceId, lead));
+    }
     const [workspaceRow, write, rows] = await Promise.all([
       workspace(context),
       options.authorization.authorize(context, PermissionKeys.MEETINGS_WRITE, leadResource(context.workspaceId, lead)),
