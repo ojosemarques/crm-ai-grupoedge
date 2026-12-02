@@ -186,7 +186,7 @@ export async function readMediaFunnel(context: AuthenticatedContext, input: Medi
     rows: page, totalRows: all.length,
     ...(input.resumo ? {} : { nextCursor: nextOffset < all.length ? String(nextOffset) : null }),
     ...(otherCurrencyFacts ? { otherCurrencyFacts } : {}), ...(truncated || arrival.truncated ? { truncated: true } : {}),
-    method: "Coorte: leads do pipeline Anúncios que chegaram no período (mesma regra do funil de Anúncios). Origem = primeiro toque (anúncio informado pela Meta no formulário nativo ou IDs Meta em utm_campaign/utm_term/utm_content). Reuniões e propostas registradas até o fim do período; vendas fechadas até o fim; receita contratada = valor das oportunidades ganhas; recebido líquido = pagamentos confirmados no período menos estornos. Investimento e métricas de mídia: fatos diários confirmados da Meta no período. Centavos (BRL) e pontos-base (10000 = 100%).",
+    method: "Coorte: leads do pipeline Anúncios que chegaram no período (mesma regra do funil de Anúncios). Origem = primeiro toque: anúncio informado pela Meta no formulário nativo, inferido pelo formulário instantâneo usado pelo anúncio (evidência META_FORM; com vários anúncios no mesmo formulário fica no conjunto ou campanha em comum) ou IDs Meta em utm_campaign/utm_term/utm_content. Reuniões e propostas registradas até o fim do período; vendas fechadas até o fim; receita contratada = valor das oportunidades ganhas; recebido líquido = pagamentos confirmados no período menos estornos. Investimento e métricas de mídia: fatos diários confirmados da Meta no período. Centavos (BRL) e pontos-base (10000 = 100%).",
   };
 }
 

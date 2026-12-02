@@ -4,10 +4,14 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { environmentSecretResolver, type SecretResolver } from "@/modules/integrations/application/secret-resolver";
 import { META_ADS_REPORTING_TOKEN_REFERENCE, resolveMetaAdsExtraAccountTokens } from "@/modules/integrations/application/meta-ads-credentials";
 import { META_ADS_ACCESS_TOKEN_ALIAS, META_ADS_APP_SECRET_ALIAS, META_ADS_DEFAULT_API_VERSION } from "@/modules/integrations/domain/meta-ads-contracts";
+import { META_AD_DETAIL_FIELDS, normalizeMetaAdDetails } from "@/modules/integrations/domain/meta-ads-details";
+import { workspaceDateAt, workspaceDayRange } from "@/shared/core/time/workspace-time";
 import { getDatabaseClient } from "@/shared/core/database/client";
 import { logger } from "@/shared/core/logging/logger";
 
 const DISCOVERY_BATCH = 500;
+const DETAILS_BATCH = 25;
+const INFERENCE_BATCH = 50;
 const DISCOVERY_INTERVAL_MS = 5 * 60_000;
 const RESOLVE_BATCH = 20;
 const MAX_ATTEMPTS = 5;
@@ -131,7 +135,8 @@ export function createLeadAdAttributionService(options: Readonly<{ database: Pri
         for (const [accountId, extraToken] of Object.entries(await resolveMetaAdsExtraAccountTokens(options.secrets))) credentials.push({ label: `ADS_${accountId}`, token: extraToken, appSecret: null });
       }
     }
-    return credentials;
+    // The Page token reads every lead; ads tokens only help when they also hold lead access.
+    return credentials.sort((left, right) => Number(right.label === "NATIVE") - Number(left.label === "NATIVE"));
   }
 
   async function readLeadgen(leadgenId: string, credential: Credential): Promise<{ ok: true; fields: LeadgenFields } | { ok: false; code: string }> {
@@ -180,13 +185,108 @@ export function createLeadAdAttributionService(options: Readonly<{ database: Pri
         resolved += 1;
         continue;
       }
-      const exhausted = attempts >= MAX_ATTEMPTS || errors.every((code) => code.endsWith("_NO_AD_ID"));
+      // Missing ad fields and permission errors (HTTP 400) do not change on retry.
+      const exhausted = attempts >= MAX_ATTEMPTS || errors.every((code) => code.endsWith("_NO_AD_ID") || /_400_/.test(code));
       await options.database.leadAdAttribution.update({ where: { id: row.id }, data: {
         status: exhausted ? "NOT_AVAILABLE" : "PENDING", attempts, nextAttemptAt: exhausted ? null : new Date(now.getTime() + RETRY_MS),
         lastErrorCode: (errors.join(",") || "NO_CREDENTIAL").slice(0, 300), ...(exhausted ? { resolvedAt: now } : {}),
       } });
     }
     return { checked: pending.length, resolved };
+  }
+
+  async function graphGet(path: string, fields: string, credential: Credential) {
+    const url = new URL(`https://graph.facebook.com/${META_ADS_DEFAULT_API_VERSION}/${path}`);
+    url.searchParams.set("fields", fields);
+    if (credential.appSecret) url.searchParams.set("appsecret_proof", createHmac("sha256", credential.appSecret).update(credential.token).digest("hex"));
+    try {
+      const response = await options.fetcher(url, { headers: { Authorization: `Bearer ${credential.token}`, Accept: "application/json" }, signal: AbortSignal.timeout(10_000), redirect: "manual" });
+      const text = await response.text();
+      const body = (() => { try { return JSON.parse(text) as Record<string, unknown>; } catch { return null; } })();
+      if (response.ok && body && String(body.id) === path) return { ok: true as const, body };
+      const error = body?.error as { code?: unknown } | undefined;
+      return { ok: false as const, code: `${credential.label}_${response.status}_${String(error?.code ?? "x")}` };
+    } catch {
+      return { ok: false as const, code: `${credential.label}_NETWORK` };
+    }
+  }
+
+  // Ads outside the daily sync window never got their creative read; fetch it once so their lead form is known.
+  async function backfillAdDetails() {
+    const ads = await options.database.$queryRaw<{ id: string; workspaceId: string; key: string; details: Prisma.JsonValue }[]>(Prisma.sql`
+      SELECT a."id", a."workspaceId", a."key", a."details" FROM "marketing_ads" a
+      WHERE a."deletedAt" IS NULL AND (a."details" IS NULL OR NOT (a."details" ? 'leadFormId'))
+      ORDER BY a."updatedAt" DESC LIMIT ${DETAILS_BATCH}`);
+    const credentialsByWorkspace = new Map<string, Credential[]>();
+    let updated = 0;
+    for (const ad of ads) {
+      if (!credentialsByWorkspace.has(ad.workspaceId)) credentialsByWorkspace.set(ad.workspaceId, (await credentialsFor(ad.workspaceId)).filter((item) => item.label.startsWith("ADS")));
+      const errors: string[] = [];
+      let details: ReturnType<typeof normalizeMetaAdDetails> | null = null;
+      for (const credential of credentialsByWorkspace.get(ad.workspaceId)!) {
+        const read = await graphGet(ad.key, META_AD_DETAIL_FIELDS, credential);
+        if (read.ok) { details = normalizeMetaAdDetails(read.body); break; }
+        errors.push(read.code);
+      }
+      const previous = ad.details && typeof ad.details === "object" && !Array.isArray(ad.details) ? ad.details as Record<string, unknown> : {};
+      // An unreadable ad keeps leadFormId null so it is not requested again.
+      const next = details ?? { ...previous, leadFormId: null, detailsError: (errors.join(",") || "NO_CREDENTIAL").slice(0, 200) };
+      await options.database.marketingAd.update({ where: { id: ad.id }, data: { details: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonValue, ...(details ? { detailsSyncedAt: options.now() } : {}) } });
+      updated += 1;
+    }
+    return updated;
+  }
+
+  // When Meta does not return the ad of a native lead, the instant form identifies it: lead ads name the form they use.
+  async function inferFromForm() {
+    const rows = await options.database.leadAdAttribution.findMany({
+      where: { evidence: "META_LEADGEN", status: "NOT_AVAILABLE", adKey: null, formKey: { not: null }, OR: [{ lastErrorCode: null }, { NOT: { lastErrorCode: { startsWith: "FORM_" } } }] },
+      orderBy: { occurredAt: "asc" }, take: INFERENCE_BATCH,
+    });
+    let resolved = 0;
+    const pendingDetails = new Map<string, boolean>();
+    const timeZones = new Map<string, string>();
+    for (const row of rows) {
+      const candidates = await options.database.marketingAd.findMany({
+        where: { workspaceId: row.workspaceId, deletedAt: null, details: { path: ["leadFormId"], equals: row.formKey! } },
+        select: { id: true, key: true, adGroupId: true },
+      });
+      if (!candidates.length) {
+        if (!pendingDetails.has(row.workspaceId)) {
+          pendingDetails.set(row.workspaceId, (await options.database.$queryRaw<{ pending: bigint }[]>(Prisma.sql`
+            SELECT COUNT(*)::bigint AS "pending" FROM "marketing_ads" WHERE "workspaceId" = ${row.workspaceId}::uuid AND "deletedAt" IS NULL AND ("details" IS NULL OR NOT ("details" ? 'leadFormId'))`))[0]!.pending > 0n);
+        }
+        if (pendingDetails.get(row.workspaceId)) continue;
+        await options.database.leadAdAttribution.update({ where: { id: row.id }, data: { lastErrorCode: `FORM_NO_AD|${row.lastErrorCode ?? ""}`.slice(0, 300) } });
+        continue;
+      }
+      let chosen = candidates;
+      if (candidates.length > 1) {
+        if (!timeZones.has(row.workspaceId)) timeZones.set(row.workspaceId, (await options.database.workspace.findUniqueOrThrow({ where: { id: row.workspaceId }, select: { timeZone: true } })).timeZone);
+        const day = workspaceDayRange(workspaceDateAt(row.occurredAt, timeZones.get(row.workspaceId)!), timeZones.get(row.workspaceId)!);
+        const delivering = await options.database.marketingPerformanceFact.findMany({
+          where: { workspaceId: row.workspaceId, adId: { in: candidates.map((ad) => ad.id) }, status: "CONFIRMED", periodStart: { gte: day.start, lt: day.end }, reportedLeads: { gt: 0n } },
+          select: { adId: true }, distinct: ["adId"],
+        });
+        const withLeads = candidates.filter((ad) => delivering.some((fact) => fact.adId === ad.id));
+        if (withLeads.length) chosen = withLeads;
+      }
+      const groups = await options.database.marketingAdGroup.findMany({ where: { id: { in: [...new Set(chosen.map((ad) => ad.adGroupId))] } }, select: { id: true, key: true, campaignId: true } });
+      const campaignIds = [...new Set(groups.map((group) => group.campaignId))];
+      const campaign = campaignIds.length === 1 ? await options.database.marketingCampaign.findUnique({ where: { id: campaignIds[0]! }, select: { key: true } }) : null;
+      if (!campaign) {
+        await options.database.leadAdAttribution.update({ where: { id: row.id }, data: { lastErrorCode: `FORM_AMBIGUOUS_${candidates.length}|${row.lastErrorCode ?? ""}`.slice(0, 300) } });
+        continue;
+      }
+      // One ad is exact; several ads of the same ad set or campaign keep only the common level.
+      await options.database.leadAdAttribution.update({ where: { id: row.id }, data: {
+        status: "RESOLVED", evidence: "META_FORM", campaignKey: campaign.key,
+        adSetKey: groups.length === 1 ? groups[0]!.key : null, adKey: chosen.length === 1 ? chosen[0]!.key : null,
+        resolvedAt: options.now(),
+      } });
+      resolved += 1;
+    }
+    return resolved;
   }
 
   // Discovery scans submissions, so it runs at most once per 5-minute slot per isolate.
@@ -200,11 +300,13 @@ export function createLeadAdAttributionService(options: Readonly<{ database: Pri
       discovered = (await discoverMetaLeads()) + (await discoverUtmLeads());
     }
     const result = await resolvePending();
-    if (discovered || result.checked) logger.info({ event: "lead_ad_attribution.tick", discovered, ...result }, "Origem de anúncio dos leads atualizada.");
-    return { status: discovered || result.resolved ? "PROCESSED" : "IDLE" };
+    const detailed = await backfillAdDetails();
+    const inferred = await inferFromForm();
+    if (discovered || result.checked || detailed || inferred) logger.info({ event: "lead_ad_attribution.tick", discovered, ...result, detailed, inferred }, "Origem de anúncio dos leads atualizada.");
+    return { status: discovered || result.resolved || detailed || inferred ? "PROCESSED" : "IDLE" };
   }
 
-  return Object.freeze({ processNext, discoverMetaLeads, discoverUtmLeads, resolvePending });
+  return Object.freeze({ processNext, discoverMetaLeads, discoverUtmLeads, resolvePending, backfillAdDetails, inferFromForm });
 }
 
 let singleton: ReturnType<typeof createLeadAdAttributionService> | undefined;

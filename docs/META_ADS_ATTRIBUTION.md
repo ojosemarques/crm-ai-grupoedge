@@ -8,6 +8,7 @@ Cada lead recebe uma origem de primeiro toque (`lead_ad_attributions`), gravada 
 |---|---|---|
 | `META_LEADGEN` | Lead do formulário nativo da Meta | `ad_id`, `adset_id`, `campaign_id`, `form_id`, página, plataforma (fb/ig) lidos do próprio lead na Graph API |
 | `UTM` | Lead de site, landing page, quiz ou WhatsApp com UTM | `utm_*` da primeira visita; IDs Meta numéricos casam com a mídia sincronizada |
+| `META_FORM` | Lead nativo cujo anúncio a Meta não devolve | Inferido pelo formulário instantâneo: o criativo do lead ad aponta o `lead_gen_form_id`. Um anúncio usando o formulário = anúncio exato; vários = desempate pelos leads reportados pela Meta no dia; persistindo o empate, fica só o conjunto ou a campanha em comum. Formulário usado em campanhas diferentes não é atribuído. |
 
 Reunião, oportunidade e venda herdam a origem pelo lead, inclusive vendas cadastradas manualmente depois.
 O casamento é sempre por ID Meta, nunca por nome.
@@ -34,7 +35,13 @@ A tarefa `lead-ad-attribution` do worker (Cloudflare cron, a cada minuto):
 
 1. A cada 5 minutos descobre leads sem origem (formulário nativo desde o início dos dados e leads com UTM) em lotes de 500.
 2. Consulta cada lead nativo pendente na Graph API (`/{leadgen_id}?fields=ad_id,adset_id,campaign_id,form_id,platform,is_organic`), primeiro com o token de leads da Página e depois com o token de mídia (e tokens de outras BMs), 20 por chamada.
-3. Falhas transitórias são repetidas a cada 30 minutos, até 5 tentativas.
+3. Falhas transitórias são repetidas a cada 30 minutos, até 5 tentativas; respostas sem anúncio e erros de permissão (HTTP 400) encerram na hora.
+4. Busca uma vez o criativo dos anúncios antigos (25 por chamada) para conhecer o formulário de cada lead ad.
+5. Infere o anúncio dos leads nativos sem `ad_id` pelo formulário (evidência `META_FORM`).
+
+### Credenciais (diagnóstico de 02/12/2026)
+
+Com as credenciais atuais a Graph API não devolve o anúncio do lead nativo: o token da Página lê o lead sem `ad_id` (`NATIVE_NO_AD_ID`), o token de mídia não tem acesso ao lead (`ADS_400_100_33`) e o token da outra BM não tem a capacidade (`ADS_act_…_400_3`). Para receber o anúncio exato direto da Meta, um administrador precisa dar ao usuário do token da Página acesso às contas de anúncio, ou ao token de mídia a permissão `leads_retrieval` com acesso à Página. Até lá vale a inferência pelo formulário.
 
 O backfill roda sozinho após o deploy; não há passo manual.
 

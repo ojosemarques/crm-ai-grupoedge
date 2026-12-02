@@ -67,3 +67,46 @@ describe("origem de anúncio do lead", () => {
     expect(origins.get("lead")).toMatchObject({ ad: { id: "ad-uuid", name: "Anúncio 1" }, adGroup: { id: "group-uuid" }, campaign: { id: "campaign-uuid", name: "Campanha 1" }, accountId: "account-uuid", platform: "ig" });
   });
 });
+
+describe("inferência pelo formulário instantâneo", () => {
+  const row = { id: "row", workspaceId: "ws", formKey: "2676825646099448", occurredAt: new Date("2026-11-30T15:00:00Z"), lastErrorCode: "NATIVE_NO_AD_ID" };
+  function database(ads: { id: string; key: string; adGroupId: string }[], groups: { id: string; key: string; campaignId: string }[], delivering: string[] = []) {
+    const update = vi.fn().mockResolvedValue({});
+    return {
+      update,
+      database: {
+        leadAdAttribution: { findMany: vi.fn().mockResolvedValue([row]), update },
+        marketingAd: { findMany: vi.fn().mockResolvedValue(ads) },
+        marketingAdGroup: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => groups.filter((group) => where.id.in.includes(group.id))) },
+        marketingCampaign: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ key: `key-${where.id}` })) },
+        marketingPerformanceFact: { findMany: vi.fn().mockResolvedValue(delivering.map((adId) => ({ adId }))) },
+        workspace: { findUniqueOrThrow: vi.fn().mockResolvedValue({ timeZone: "America/Sao_Paulo" }) },
+      } as unknown as PrismaClient,
+    };
+  }
+  const service = (db: PrismaClient) => createLeadAdAttributionService({ database: db, secrets: { resolve: async () => null }, fetcher: vi.fn() as unknown as typeof fetch, now: () => new Date("2026-12-02T12:00:00Z") });
+
+  it("liga ao anúncio exato quando só um anúncio usa o formulário", async () => {
+    const { database: db, update } = database([{ id: "ad", key: "120000000000000003", adGroupId: "g" }], [{ id: "g", key: "120000000000000002", campaignId: "c" }]);
+    await expect(service(db).inferFromForm()).resolves.toBe(1);
+    expect(update).toHaveBeenCalledWith({ where: { id: "row" }, data: expect.objectContaining({ status: "RESOLVED", evidence: "META_FORM", adKey: "120000000000000003", adSetKey: "120000000000000002", campaignKey: "key-c" }) });
+  });
+
+  it("desempata pelos leads reportados pela Meta no dia do lead", async () => {
+    const { database: db, update } = database([{ id: "a1", key: "1001", adGroupId: "g1" }, { id: "a2", key: "1002", adGroupId: "g2" }], [{ id: "g1", key: "2001", campaignId: "c" }, { id: "g2", key: "2002", campaignId: "c" }], ["a2"]);
+    await service(db).inferFromForm();
+    expect(update).toHaveBeenCalledWith({ where: { id: "row" }, data: expect.objectContaining({ adKey: "1002", adSetKey: "2002", campaignKey: "key-c" }) });
+  });
+
+  it("fica só na campanha comum quando vários anúncios entregaram leads", async () => {
+    const { database: db, update } = database([{ id: "a1", key: "1001", adGroupId: "g1" }, { id: "a2", key: "1002", adGroupId: "g2" }], [{ id: "g1", key: "2001", campaignId: "c" }, { id: "g2", key: "2002", campaignId: "c" }]);
+    await service(db).inferFromForm();
+    expect(update).toHaveBeenCalledWith({ where: { id: "row" }, data: expect.objectContaining({ status: "RESOLVED", adKey: null, adSetKey: null, campaignKey: "key-c" }) });
+  });
+
+  it("não chuta quando o formulário aparece em campanhas diferentes", async () => {
+    const { database: db, update } = database([{ id: "a1", key: "1001", adGroupId: "g1" }, { id: "a2", key: "1002", adGroupId: "g2" }], [{ id: "g1", key: "2001", campaignId: "c1" }, { id: "g2", key: "2002", campaignId: "c2" }]);
+    await expect(service(db).inferFromForm()).resolves.toBe(0);
+    expect(update).toHaveBeenCalledWith({ where: { id: "row" }, data: { lastErrorCode: "FORM_AMBIGUOUS_2|NATIVE_NO_AD_ID" } });
+  });
+});
