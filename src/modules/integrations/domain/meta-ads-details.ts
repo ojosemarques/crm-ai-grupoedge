@@ -45,6 +45,8 @@ export function normalizeMetaAdDetails(raw: Raw) {
     thumbnailUrl: httpUrl(creative.thumbnail_url) ?? httpUrl(creative.image_url) ?? httpUrl(videoData.image_url) ?? httpUrl(linkData.picture),
     imageUrl: httpUrl(creative.image_url) ?? httpUrl(linkData.picture),
     videoId: text(creative.video_id, 40) ?? text(videoData.video_id, 40),
+    // Lead ads point to the instant form they use; this links native form leads back to the ad.
+    leadFormId: text(record(cta?.value)?.lead_gen_form_id, 40),
     createdTime: text(raw.created_time, 40),
     effectiveStatus: text(raw.effective_status, 40),
   };

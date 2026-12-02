@@ -89,6 +89,16 @@ describe("origem de anúncio do lead até a venda", () => {
     })]);
     expect(byAd.coverage).toMatchObject({ withAd: 2 });
 
+    // Native lead returned by Meta without the ad: the instant form used by a single ad identifies it.
+    const formAd = await database.marketingAd.create({ data: { workspaceId, adGroupId: adGroup.id, key: "120000000000000004", name: "Carrossel formulário", details: { format: "carousel", leadFormId: "888000000000002" }, detailsSyncedAt: now, ...actorData } });
+    const formLead = await create("Lead nativo sem anúncio", "+5511988880003", { provider: "META_LEAD_ADS", eventId: "777000000000002", formId: "888000000000002", pageId: "999000000000001", nativeResponse: { formName: "F2", answers: [] } }, "meta-native:888000000000002");
+    await database.leadFormSubmission.updateMany({ where: { workspaceId, leadId: formLead }, data: { submittedAt: now } });
+    await service.discoverMetaLeads();
+    await service.resolvePending();
+    await expect(database.leadAdAttribution.findUniqueOrThrow({ where: { workspaceId_leadId: { workspaceId, leadId: formLead } } })).resolves.toMatchObject({ status: "NOT_AVAILABLE", lastErrorCode: "NO_CREDENTIAL" });
+    await expect(service.inferFromForm()).resolves.toBe(1);
+    await expect(database.leadAdAttribution.findUniqueOrThrow({ where: { workspaceId_leadId: { workspaceId, leadId: formLead } } })).resolves.toMatchObject({ status: "RESOLVED", evidence: "META_FORM", adKey: formAd.key, adSetKey: adGroup.key, campaignKey: campaign.key });
+
     const funnel = await loadAcquisitionFunnel(database, workspaceId, start, end, ADVERTISING_PIPELINE_NAME);
     expect(funnel.byDimension.creative).toEqual(expect.arrayContaining([expect.objectContaining({ key: ad.id, label: "Vídeo depoimento" })]));
   });
