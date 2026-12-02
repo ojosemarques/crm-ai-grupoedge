@@ -9,6 +9,7 @@ import { getAdvertisingWorkspaceService } from "@/modules/advertising/applicatio
 import { auditOrigins, actorTypes, processViolationSeverities, processViolationStatuses, processViolationTypes } from "@/modules/audit/domain/audit-contracts";
 import type { CrmMcpIdentity } from "@/modules/crm-mcp/application/crm-mcp-authentication";
 import { readCrmMcpAudit } from "@/modules/crm-mcp/application/crm-mcp-audit";
+import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags } from "@/modules/crm-mcp/application/crm-mcp-leads";
 import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport } from "@/modules/crm-mcp/application/crm-mcp-finance";
 import { authorizeMarketingFormDefinition, readCrmMcpAttribution, resolveMarketingDays } from "@/modules/crm-mcp/application/crm-mcp-marketing";
 import { crmMcpToolScopes } from "@/modules/crm-mcp/domain/crm-mcp-tool-scopes";
@@ -26,6 +27,7 @@ import { getStrategyFunnelService } from "@/modules/marketing/application/strate
 import { acquisitionQuerySchema } from "@/modules/marketing/domain/marketing-contracts";
 import { getMarketingFormReportingService } from "@/modules/marketing-forms/application/marketing-form-reporting-service";
 import { getMarketingFormService } from "@/modules/marketing-forms/application/marketing-form-service";
+import { getAccountService } from "@/modules/accounts/application/account-service";
 import { getPreSalesPipelineService, preSalesPipelineFilters } from "@/modules/pipelines/application/pre-sales-pipeline-service";
 import { ADVERTISING_PIPELINE_NAME } from "@/modules/pipelines/domain/prospecting-pipeline-profile";
 import { prospectingMetricsPeriodPresets } from "@/modules/prospecting/domain/prospecting-metrics-period";
@@ -46,7 +48,7 @@ import { ApplicationError } from "@/shared/core/errors/application-error";
 import { logger } from "@/shared/core/logging/logger";
 import { redactTelemetryValue } from "@/shared/core/security/redaction";
 
-export const CRM_MCP_VERSION = "1.3.0";
+export const CRM_MCP_VERSION = "1.4.0";
 const uuid = z.string().uuid();
 const text = z.string().trim().max(200);
 const date = z.iso.date();
@@ -168,6 +170,29 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
   add("consultar_agenda", "crm:read", "Reuniões, participantes e situação da agenda autorizada.", z.object({ view: z.enum(["day", "week"]).optional(), date: date.optional(), closerId: uuid.optional() }).strict(), (input) => getMeetingService().getAgenda(context, input));
   add("consultar_metas", "crm:read", "Metas, quotas e atingimento por membro, com paginação.", z.object({ planId: uuid.optional(), memberId: uuid.optional(), asOf: timestamp.optional(), ...paging }).strict(), (input) => getGoalService().screen(context, input));
   add("consultar_forecast", "crm:read", "Previsão comercial, ciclos, submissões e comparação de snapshots.", z.object({ cycleId: uuid.optional(), memberId: uuid.optional(), asOf: timestamp.optional(), compareFromId: uuid.optional(), compareToId: uuid.optional(), ...paging }).strict(), (input) => getForecastService().screen(context, input));
+  add("listar_reunioes", "crm:read", "Reuniões por período com status, vendedor, resumo registrado ao concluir (outcome), observação, tier, etapa atual e tags do lead (inclui GREEN/YELLOW/SEM BUDGET). totalsByOwner traz a contagem por vendedor e status do período inteiro. from/to ISO 8601, fim exclusivo, até 93 dias.", z.object({
+    ...rangeShape,
+    statuses: z.array(z.enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"])).max(5).optional(),
+    closerId: uuid.optional(), pipelineId: uuid.optional(),
+    page: z.number().int().min(1).max(10_000).default(1), pageSize: z.number().int().min(1).max(100).default(50),
+  }).strict(), async (input) => { assertCrmMcpPeriod(input); return getMeetingService().listMeetings(context, input); });
+  add("consultar_pipelines", "crm:read", "Todos os pipelines de leads (Anúncios, Prospecção Ativa e demais) com a quantidade de leads em cada etapa e a saúde da etapa. pipelineId restringe a um pipeline. Para listar os leads de uma etapa, use listar_leads com stages.", z.object({ pipelineId: uuid.optional() }).strict(), (input) => readCrmMcpPipelines(context, input));
+  add("listar_tags", "crm:read", "Tags de leads com a quantidade de leads visíveis em cada uma, inclusive o budget do formulário (GREEN BUDGET, YELLOW BUDGET, SEM BUDGET). pipelineId restringe a um pipeline.", z.object({ pipelineId: uuid.optional() }).strict(), (input) => readCrmMcpTags(context, input));
+  add("listar_leads_por_tag", "crm:read", "Leads que têm uma tag ativa (nome sem diferenciar maiúsculas), com pipeline, etapa, responsável e todas as tags do lead. Paginado.", z.object({ tag: text.min(1), pipelineId: uuid.optional(), ...paging }).strict(), (input) => readCrmMcpLeadsByTag(context, input));
+  add("listar_clientes", "crm:read", "Aba Clientes: vendas ganhas por empresa, vendedor e situação (TO_CONFIRM a confirmar, AWAITING_RECEIPT aguardando primeiro recebimento, CONFIRMED cliente confirmado). Use detalhar_venda_cliente com account.id e id.", z.object({
+    search: text.optional(), status: z.enum(["ALL", "TO_CONFIRM", "AWAITING_RECEIPT", "CONFIRMED"]).default("ALL"), page: paging.page,
+  }).strict(), (input) => getOpportunityService().listCustomerSales(context, input));
+  add("detalhar_venda_cliente", "crm:read", "Venda de um cliente: contrato, condições de pagamento, valor líquido, entrada, parcelas com vencimento, valor pago e status, e dados da confirmação (modalidade, aceite, ativação).", z.object({ accountId: uuid, opportunityId: uuid }).strict(), async ({ accountId, opportunityId }) => {
+    const sale = await getOpportunityService().getCustomerSale(context, accountId, opportunityId);
+    const { id, name, accountName, sellerName, sellerMemberId, timeZone, terms, netContractCents, installments, scheduleUpfrontCents, confirmation } = sale;
+    return { id, name, accountName, sellerName, sellerMemberId, timeZone, terms, netContractCents, installments, scheduleUpfrontCents, confirmation };
+  });
+  add("listar_empresas", "crm:read", "Cadastro de empresas da aba Clientes com segmento, porte, status, qualidade, pessoas e oportunidades abertas.", z.object({
+    search: text.optional(), status: z.enum(["ALL", "ACTIVE", "INACTIVE", "MERGED"]).default("ALL"), ...paging,
+  }).strict(), async (input) => {
+    const { items, total } = await getAccountService().list(context, input);
+    return { page: input.page, pageSize: input.pageSize, total, hasMore: input.page * input.pageSize < total, items };
+  });
   add("buscar_crm", "crm:read", "Busca global autorizada de contas, contatos, leads e oportunidades; dados de contato seguem as máscaras do CRM.", z.object({ q: text.min(2) }).strict(), (input) => getWorkspaceExperienceService().search(context, input));
   add("consultar_auditoria", "audit:read", "Trilha auditável e achados persistidos de saúde do processo, com máscaras canônicas. Não executa varredura. Pagine com auditPage e violationPage.", z.object({ auditSearch: text.max(100).optional(), auditActorType: z.enum(actorTypes).optional(), auditActorId: uuid.optional(), auditOrigin: z.enum(auditOrigins).optional(), auditAction: text.optional(), auditEntityType: text.optional(), auditFrom: timestamp.optional(), auditTo: timestamp.optional(), auditPage: paging.page, violationPage: paging.page, violationType: z.enum(processViolationTypes).optional(), violationSeverity: z.enum(processViolationSeverities).optional(), violationStatus: z.enum(processViolationStatuses).optional() }).strict(), async (input) => { assertCrmMcpPeriod({ from: input.auditFrom, to: input.auditTo }); return readCrmMcpAudit(context, input); });
   add("consultar_integracoes", "integrations:read", "Conexões, capacidades e situação das integrações; credenciais nunca são retornadas.", z.object({}).strict(), () => getIntegrationPlatformService().list(context));
@@ -316,7 +341,7 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
     assertCrmMcpPeriod(input);
     return readCrmMcpFinanceReport(context, input);
   });
-  add("listar_financeiro", "crm:read", "Listas paginadas de lançamentos realizados, entradas, despesas, contas a pagar/receber, cobranças, contas, categorias, centros de custo, recorrências, extratos, conciliação, comprovantes e comissões. recordId filtra extratos por conta, conciliação por extrato ou comprovantes por lançamento.", z.object({
+  add("listar_financeiro", "crm:read", "Listas paginadas do Financeiro. lancamentos traz só os realizados; pagar-receber traz todos os lançamentos previstos e cobranças em aberto, inclusive futuros, independentemente do período. Também: entradas, despesas, contas a pagar/receber, cobranças, contas, categorias, centros de custo, recorrências, extratos, conciliação, comprovantes e comissões. recordId filtra extratos por conta, conciliação por extrato ou comprovantes por lançamento.", z.object({
     ...optionalRange, ...paging, section: z.enum(financeListSections), recordId: uuid.optional(), compensation: compensationFilters.optional(),
   }).strict().refine((input) => (!input.recordId || ["extratos", "conciliacao", "comprovantes"].includes(input.section))
     && (!input.compensation || input.section === "remuneracao"), { message: "Use recordId em extratos, conciliação ou comprovantes e compensation em remuneração." }), async (input) => {

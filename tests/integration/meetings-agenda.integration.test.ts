@@ -274,6 +274,16 @@ describe("agenda interna e reuniões", () => {
     await meetings().act(closer, { action: "EDIT", meetingId: saved.meetingId, expectedRevision: 2, title: "Resultado corrigido", startsAtLocal: "2035-02-09T09:30", durationMinutes: 30, status: "COMPLETED", observation: null, outcome: input.outcome, leadDestination: leadDestination === "PROPOSAL" ? "MEETING_COMPLETED" : "PROPOSAL", reason: "Correção da etapa escolhida após reunião." });
     expect(await database.lead.findUniqueOrThrow({ where: { id: intake.leadId }, include: { currentStage: true } })).toMatchObject({ currentStage: { leadStageCode: leadDestination === "PROPOSAL" ? "MEETING_COMPLETED" : "PROPOSAL" } });
     expect((await meetings().getLeadMeetings(closer, { leadId: intake.leadId })).meetings[0]).toMatchObject({ qualification: input.qualification });
+    const period = { from: "2035-02-09T00:00:00.000Z", to: "2035-02-10T00:00:00.000Z", statuses: ["COMPLETED"], pipelineId: ads.id };
+    const listed = await meetings().listMeetings(managerContext, period);
+    expect(listed.items.find((item) => item.id === saved.meetingId)).toMatchObject({
+      status: "COMPLETED", outcome: input.outcome, qualification: input.qualification,
+      owner: { id: closer1Id }, lead: { id: intake.leadId, pipeline: { id: ads.id }, tags: [] },
+    });
+    expect(listed.totalsByOwner.find((row) => row.ownerMemberId === closer1Id)?.byStatus.COMPLETED).toBeGreaterThanOrEqual(1);
+    const otherCloser = await meetings().listMeetings(await contextByMember(closer2Id), period);
+    expect(otherCloser.items.some((item) => item.id === saved.meetingId)).toBe(false);
+    await expect(meetings().listMeetings(managerContext, { from: "2035-01-01T00:00:00.000Z", to: "2035-06-01T00:00:00.000Z" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await expect(meetings().act(viewerContext, { ...input, expectedRevision: 3 })).rejects.toThrow();
   });
 

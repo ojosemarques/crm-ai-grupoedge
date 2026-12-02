@@ -14,6 +14,15 @@ const mocks = vi.hoisted(() => ({
   realtime: vi.fn(), finance: vi.fn(), supporting: vi.fn(), financeGoals: vi.fn(),
   google: vi.fn(), nativeForms: vi.fn(), forms: vi.fn(), formDetails: vi.fn(), formCatalog: vi.fn(),
   responses: vi.fn(), responseDetail: vi.fn(), formStats: vi.fn(), strategies: vi.fn(), attribution: vi.fn(), workspace: vi.fn(),
+  meetings: vi.fn(), customerSales: vi.fn(), customerSale: vi.fn(), tagGroups: vi.fn(), tags: vi.fn(), visibility: vi.fn(),
+}));
+vi.mock("@/modules/meetings/application/meeting-service", () => ({ getMeetingService: () => ({ listMeetings: mocks.meetings }) }));
+vi.mock("@/modules/opportunities/application/opportunity-service", () => ({ getOpportunityService: () => ({
+  listCustomerSales: mocks.customerSales, getCustomerSale: mocks.customerSale,
+}) }));
+vi.mock("@/modules/leads/application/lead-list-service", async (original) => ({
+  ...await original<typeof import("@/modules/leads/application/lead-list-service")>(),
+  resolveLeadVisibilityScope: mocks.visibility,
 }));
 vi.mock("@/modules/acquisition-api/application/meta-native-service", () => ({ getMetaNativeService: () => ({ list: mocks.nativeForms }) }));
 vi.mock("@/modules/integrations/application/google-ads-service", () => ({ getGoogleAdsService: () => ({ screen: mocks.google }) }));
@@ -45,7 +54,7 @@ vi.mock("@/modules/pipelines/application/pre-sales-pipeline-service", async (ori
 }));
 vi.mock("@/modules/integrations/application/meta-ads-service", () => ({ getMetaAdsService: () => ({ screen: mocks.meta }) }));
 vi.mock("@/modules/users/permissions/authorization-service", () => ({ getAuthorizationService: () => ({ assertAuthorized: mocks.authorize }) }));
-vi.mock("@/shared/core/database/client", () => ({ getDatabaseClient: () => ({ auditLog: { create: mocks.audit }, telemetryRecord: { findMany: mocks.logs, count: mocks.count }, pipeline: { findFirst: mocks.pipeline }, workspace: { findUniqueOrThrow: mocks.workspace } }) }));
+vi.mock("@/shared/core/database/client", () => ({ getDatabaseClient: () => ({ auditLog: { create: mocks.audit }, telemetryRecord: { findMany: mocks.logs, count: mocks.count }, pipeline: { findFirst: mocks.pipeline }, workspace: { findUniqueOrThrow: mocks.workspace }, leadTag: { groupBy: mocks.tagGroups }, tag: { findMany: mocks.tags } }) }));
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
 const memberId = "22222222-2222-4222-8222-222222222222";
@@ -110,11 +119,11 @@ describe("CRM MCP authentication boundary", () => {
 describe("CRM MCP protocol and read tools", () => {
   it("completes the MCP initialize handshake", async () => {
     const response = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    expect(response.result.serverInfo).toEqual({ name: "Grupo Edge CRM", version: "1.3.0" });
+    expect(response.result.serverInfo).toEqual({ name: "Grupo Edge CRM", version: "1.4.0" });
   });
-  it("lists 43 read-only tools and valid JSON schemas", async () => {
+  it("lists 50 read-only tools and valid JSON schemas", async () => {
     const response = await rpc("tools/list");
-    expect(response.result.tools).toHaveLength(43);
+    expect(response.result.tools).toHaveLength(50);
     for (const tool of response.result.tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
       expect(tool.inputSchema.type).toBe("object");
@@ -301,6 +310,33 @@ describe("CRM MCP protocol and read tools", () => {
     const missing = await rpc("tools/call", { name: "consultar_indicadores_anuncios", arguments: {} });
     expect(missing.result.isError).toBe(true);
     expect(mocks.dashboard).not.toHaveBeenCalled();
+  });
+  it("lists meetings with recorded outcomes through the agenda RBAC and rejects long periods", async () => {
+    mocks.meetings.mockResolvedValue({ total: 1, items: [{ id: memberId, status: "COMPLETED", outcome: "Fechado" }] });
+    const input = { ...query, statuses: ["COMPLETED"] };
+    const response = await rpc("tools/call", { name: "listar_reunioes", arguments: input });
+    expect(response.result.structuredContent.data.items[0].outcome).toBe("Fechado");
+    expect(mocks.meetings).toHaveBeenCalledWith(identity.context, { ...input, page: 1, pageSize: 50 });
+    mocks.meetings.mockClear();
+    const long = await rpc("tools/call", { name: "listar_reunioes", arguments: { from: "2026-01-01T00:00:00.000Z", to: "2026-06-01T00:00:00.000Z" } });
+    expect(long.result.isError).toBe(true);
+    expect(mocks.meetings).not.toHaveBeenCalled();
+  });
+  it("reads customer sales without exposing confirmation controls", async () => {
+    mocks.customerSale.mockResolvedValue({ id: memberId, installments: [{ id: roleId, paidCents: "100" }], sellerOptions: [{ id: userId }], canConfirm: true, amendment: { revision: 1 } });
+    const response = await rpc("tools/call", { name: "detalhar_venda_cliente", arguments: { accountId: roleId, opportunityId: memberId } });
+    expect(response.result.structuredContent.data).toEqual({ id: memberId, installments: [{ id: roleId, paidCents: "100" }] });
+    expect(mocks.customerSale).toHaveBeenCalledWith(identity.context, roleId, memberId);
+  });
+  it("counts lead tags only within the delegated member visibility", async () => {
+    mocks.visibility.mockResolvedValue({ scope: "OWN", teamIds: [] });
+    mocks.tagGroups.mockResolvedValue([{ tagId: roleId, _count: { _all: 3 } }]);
+    mocks.tags.mockResolvedValue([{ id: roleId, name: "GREEN BUDGET", color: null }]);
+    const response = await rpc("tools/call", { name: "listar_tags", arguments: {} });
+    expect(response.result.structuredContent.data.items).toEqual([{ id: roleId, name: "GREEN BUDGET", color: null, leads: 3 }]);
+    const where = mocks.tagGroups.mock.calls[0]![0].where;
+    expect(where.lead.workspaceId).toBe(workspaceId);
+    expect(where.lead.AND[0]).toMatchObject({ OR: expect.arrayContaining([{ ownerMemberId: memberId }]) });
   });
   it("limits discovery and execution to credential scopes", async () => {
     const response = await rpc("tools/list", {}, ["metrics:read"]);
