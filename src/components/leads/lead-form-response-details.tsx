@@ -12,12 +12,12 @@ export function LeadFormResponseDetails({
   responses,
   timeZone,
   compact = false,
-  openQuizResponses = false,
+  openResponses = false,
 }: Readonly<{
   responses: readonly MarketingFormResponseSummary[];
   timeZone: string;
   compact?: boolean;
-  openQuizResponses?: boolean;
+  openResponses?: boolean;
 }>) {
   if (responses.length === 0) return null;
   return (
@@ -35,7 +35,7 @@ export function LeadFormResponseDetails({
           {compact ? null : <span className="whitespace-pre-wrap break-words">{response.summary}</span>}
         </div>
       ))}
-      <details open={openQuizResponses && responses.some((response) => response.responseKind === "EXTERNAL_QUIZ") ? true : undefined}>
+      <details open={openResponses ? true : undefined}>
         <summary className="cursor-pointer font-semibold text-primary">
           {responses.length === 1 ? "Ver respostas do formulário" : `Ver ${responses.length} respostas do formulário`}
         </summary>

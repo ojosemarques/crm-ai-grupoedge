@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { EXTERNAL_QUIZ_IDS, readExternalQuizResponse } from "@/modules/acquisition-api/domain/external-quiz-contracts";
-import { metaNativeResponseSchema } from "@/modules/acquisition-api/domain/meta-native-answers";
+import { metaNativeResponseSchema, readableMetaNativeValue } from "@/modules/acquisition-api/domain/meta-native-answers";
 import {
   summarizeMarketingFormAnswers,
   type MarketingFormResponseSummary,
@@ -74,7 +74,10 @@ export async function responsesByLead(
       const native = metaNativeResponseSchema.safeParse(raw.nativeResponse);
       if (native.success) {
         const current = result.get(submission.leadId) ?? [];
-        current.push({ receiptId: submission.id, formName: `${native.data.formName} · Forms Nativo`, submittedAt: submission.submittedAt.toISOString(), phone: submission.submittedPhone, answers: native.data.answers });
+        current.push({
+          receiptId: submission.id, formName: `${native.data.formName} · Forms Nativo`, submittedAt: submission.submittedAt.toISOString(), phone: submission.submittedPhone,
+          answers: native.data.answers.map((answer) => ({ ...answer, displayValue: readableMetaNativeValue(answer.displayValue) })),
+        });
         result.set(submission.leadId, current);
       }
       continue;

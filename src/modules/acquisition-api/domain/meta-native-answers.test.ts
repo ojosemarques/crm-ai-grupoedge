@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { isMetaNativeTestLead, metaNativeAnswers, metaNativeResponseSchema } from "./meta-native-answers";
+import { isMetaNativeTestLead, metaNativeAnswers, metaNativeResponseSchema, readableMetaNativeValue } from "./meta-native-answers";
 
 describe("respostas nativas", () => {
+  it.each([
+    ["a_comunicação_com_a_população_é_pouca_ou_irregular", "A comunicação com a população é pouca ou irregular"],
+    ["vereador_(a)", "Vereador (a)"],
+    ["assessor/chefe_de_gabinete", "Assessor/chefe de gabinete"],
+    ["de_r$_300_a_r$_500", "De R$ 300 a R$ 500"],
+    ["até_3", "Até 3"],
+    ["sim", "sim"],
+    ["Campina Grande, Paraíba", "Campina Grande, Paraíba"],
+    ["Salto_da divisa MG", "Salto_da divisa MG"],
+  ])("mostra opção da Meta de forma legível: %s", (value, expected) => {
+    expect(readableMetaNativeValue(value)).toBe(expected);
+  });
   it("identifica somente o marcador explícito de telefone sintético da Meta", () => {
     expect(isMetaNativeTestLead({ phone_number: "<test lead: dummy data for phone_number>" })).toBe(true);
     expect(isMetaNativeTestLead({ celular: "<test lead: dummy data for celular>" }, "celular")).toBe(true);

@@ -1281,7 +1281,7 @@ export function OperationalHistoryWorkspace({
               </div>
               {pipeline.formResponses.length > 0 ? (
                 <div className="mt-3 min-w-0 [&>div]:min-w-0">
-                  <LeadFormResponseDetails openQuizResponses responses={pipeline.formResponses} timeZone={operations.timeZone} />
+                  <LeadFormResponseDetails openResponses responses={pipeline.formResponses} timeZone={operations.timeZone} />
                 </div>
               ) : <p className="mt-2 text-sm text-muted-foreground">Este lead ainda não tem respostas de formulário vinculadas.</p>}
             </section>
