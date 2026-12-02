@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { meetingAgendaHref, type LeadMeetingsScreen } from "@/modules/meetings/domain/meeting-contracts";
 import { workspaceDateAt } from "@/shared/core/time/workspace-time";
 import { MeetingActions } from "@/modules/meetings/ui/meeting-actions";
-import { MeetingQualificationBadge } from "@/modules/meetings/ui/meeting-qualification-badge";
+import { MeetingQualificationBadge, MeetingSalesCallBadges } from "@/modules/meetings/ui/meeting-qualification-badge";
 import { MeetingParticipantField } from "@/modules/meetings/ui/meeting-participant-field";
 import { participantEmailsFromForm } from "@/modules/meetings/domain/meeting-participants";
 
@@ -119,6 +119,7 @@ export function LeadMeetingsWorkspace({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full border px-2.5 py-1 text-xs">{statusLabels[meeting.operationalStatus]}</span>
                     {meeting.qualification ? <MeetingQualificationBadge qualification={meeting.qualification} /> : null}
+                    <MeetingSalesCallBadges meeting={meeting} />
                   </div>
                 </div>
                 {meeting.observation ? <p className="mt-3 whitespace-pre-wrap text-sm">{meeting.observation}</p> : null}

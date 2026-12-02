@@ -3,7 +3,10 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { meetingQualificationLabels, meetingQualifications, type CloserOption, type MeetingListItem } from "@/modules/meetings/domain/meeting-contracts";
+import {
+  meetingCloseChanceLabels, meetingCloseChances, meetingLeadProfileLabels, meetingLeadProfiles, meetingQualificationLabels, meetingQualifications,
+  type CloserOption, type MeetingListItem,
+} from "@/modules/meetings/domain/meeting-contracts";
 import { participantEmailsFromForm } from "@/modules/meetings/domain/meeting-participants";
 import { MeetingParticipantField } from "./meeting-participant-field";
 
@@ -46,6 +49,7 @@ export function MeetingActions({
   const [editStatus, setEditStatus] = useState(meeting.status);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [leadProfile, setLeadProfile] = useState("");
   const active = meeting.status === "SCHEDULED" || meeting.status === "CONFIRMED";
   const reassignmentTargets = reassignmentCloserOptions?.filter((closer) => closer.id !== meeting.ownerMemberId);
   const canReassign = meeting.canWrite && Boolean(reassignmentTargets?.length);
@@ -107,6 +111,9 @@ export function MeetingActions({
       await post({
         ...common,
         qualification: data.get("qualification"),
+        leadProfile: data.get("leadProfile"),
+        ...(data.get("leadProfile") === "OTHER" ? { leadProfileOther: data.get("leadProfileOther") } : {}),
+        closeChance: data.get("closeChance"),
         outcome: data.get("outcome"),
         ...(meeting.canChooseLeadDestination ? { leadDestination: data.get("leadDestination") } : {}),
       });
@@ -185,6 +192,27 @@ export function MeetingActions({
                     {meetingQualifications.map((tier) => <option key={tier} value={tier}>{meetingQualificationLabels[tier]}</option>)}
                   </select>
                 </label>
+              ) : null}
+              {action === "ATTENDED" ? (
+                <>
+                  <label className="text-sm">
+                    Perfil do lead
+                    <select className={inputClass} name="leadProfile" onChange={(event) => setLeadProfile(event.target.value)} required value={leadProfile}>
+                      <option disabled value="">Selecione o perfil</option>
+                      {meetingLeadProfiles.map((profile) => <option key={profile} value={profile}>{meetingLeadProfileLabels[profile]}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-sm">
+                    Chance de fechamento
+                    <select className={inputClass} defaultValue="" name="closeChance" required>
+                      <option disabled value="">Selecione a chance</option>
+                      {meetingCloseChances.map((chance) => <option key={chance} value={chance}>{meetingCloseChanceLabels[chance]}</option>)}
+                    </select>
+                  </label>
+                  {leadProfile === "OTHER" ? (
+                    <label className="text-sm sm:col-span-2">Qual perfil?<input className={inputClass} maxLength={200} minLength={2} name="leadProfileOther" placeholder="Ex.: Marqueteiro, consultor, esposo do vereador" required /></label>
+                  ) : null}
+                </>
               ) : null}
               <label className="text-sm sm:col-span-2">{action === "ATTENDED" ? "Resumo da reunião" : "Motivo"}<textarea className={inputClass} minLength={3} name={action === "ATTENDED" ? "outcome" : "reason"} required /></label>
               {action === "ATTENDED" && meeting.canChooseLeadDestination ? <LeadDestinationField /> : null}

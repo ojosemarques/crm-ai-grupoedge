@@ -21,7 +21,7 @@ import {
   leadVisibilityWhere,
   resolveLeadVisibilityScope,
 } from "@/modules/leads/application/lead-list-service";
-import { meetingQualifications } from "@/modules/meetings/domain/meeting-contracts";
+import { meetingCloseChances, meetingLeadProfiles, meetingQualifications } from "@/modules/meetings/domain/meeting-contracts";
 import type {
   AgendaScreen,
   CloserOption,
@@ -165,9 +165,14 @@ const actionSchema = z.discriminatedUnion("action", [
     expectedRevision: z.number().int().positive(),
     outcome: z.string().trim().min(3).max(5_000),
     qualification: z.enum(meetingQualifications).optional(),
+    leadProfile: z.enum(meetingLeadProfiles).optional(),
+    leadProfileOther: z.string().trim().min(2).max(200).optional(),
+    closeChance: z.enum(meetingCloseChances).optional(),
     leadDestination: leadDestinationSchema.optional(),
     nextAction: nextActionSchema.optional(),
-  }).strict(),
+  }).strict().refine((input) => (input.leadProfile === "OTHER") === Boolean(input.leadProfileOther), {
+    message: "Informe qual é o perfil quando escolher Outro.", path: ["leadProfileOther"],
+  }),
   z.object({
     action: z.literal("NO_SHOW"),
     meetingId: z.string().uuid(),
@@ -333,6 +338,9 @@ function serializeMeeting(row: MeetingRow, now: Date, canWrite: boolean): Meetin
     observation: row.observation,
     outcome: row.outcome,
     qualification: row.status === "COMPLETED" ? row.qualification : null,
+    leadProfile: row.status === "COMPLETED" ? row.leadProfile : null,
+    leadProfileOther: row.status === "COMPLETED" ? row.leadProfileOther : null,
+    closeChance: row.status === "COMPLETED" ? row.closeChance : null,
     participantEmail: row.participantEmail,
     participantResponseStatus: row.participantResponseStatus,
     participantResponseUpdatedAt: row.participantResponseUpdatedAt?.toISOString() ?? null,
@@ -761,6 +769,9 @@ export function createMeetingService(options: MeetingServiceOptions) {
           observation: null,
           outcome: null,
           qualification: null,
+          leadProfile: null,
+          leadProfileOther: null,
+          closeChance: null,
           participantEmail: null,
           participantResponseStatus: null,
           participantResponseUpdatedAt: null,
@@ -806,7 +817,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
         take: query.pageSize,
         select: {
           id: true, title: true, status: true, startsAt: true, endsAt: true, durationMinutes: true,
-          outcome: true, observation: true, qualification: true,
+          outcome: true, observation: true, qualification: true, leadProfile: true, leadProfileOther: true, closeChance: true,
           completedAt: true, noShowAt: true, cancelledAt: true, opportunityId: true,
           owner: { select: { id: true, user: { select: { displayName: true } } } },
           createdBy: { select: { id: true, type: true, displayName: true, userId: true } },
@@ -1651,9 +1662,15 @@ export function createMeetingService(options: MeetingServiceOptions) {
         outcome = parsed.data.reason;
       }
 
+      const keepsCompletion = newStatus === "COMPLETED" && meeting.status === "COMPLETED";
       const qualification = parsed.data.action === "ATTENDED"
         ? parsed.data.qualification ?? null
-        : newStatus === "COMPLETED" && meeting.status === "COMPLETED" ? meeting.qualification : null;
+        : keepsCompletion ? meeting.qualification : null;
+      const salesCall = parsed.data.action === "ATTENDED"
+        ? { leadProfile: parsed.data.leadProfile ?? null, leadProfileOther: parsed.data.leadProfileOther ?? null, closeChance: parsed.data.closeChance ?? null }
+        : keepsCompletion
+          ? { leadProfile: meeting.leadProfile, leadProfileOther: meeting.leadProfileOther, closeChance: meeting.closeChance }
+          : { leadProfile: null, leadProfileOther: null, closeChance: null };
       const participantEmail = participantEmails[0] ?? null;
       const metricOccurredAt = meeting.lead.pipeline.name === ADVERTISING_PIPELINE_NAME && parsed.data.action === "EDIT" && newStatus === meeting.status
         ? newStatus === "COMPLETED" ? meeting.completedAt ?? now : newStatus === "NO_SHOW" ? meeting.noShowAt ?? now : now
@@ -1679,6 +1696,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
           observation,
           outcome,
           qualification,
+          ...salesCall,
           participantEmail,
           participantResponseStatus: participantEmail ? primaryGuest?.responseStatus ?? "NEEDS_ACTION" : null,
           participantResponseUpdatedAt: primaryGuest?.responseUpdatedAt ?? null,
@@ -1854,6 +1872,9 @@ export function createMeetingService(options: MeetingServiceOptions) {
             observation: meeting.observation,
             outcome: meeting.outcome,
             qualification: meeting.qualification,
+            leadProfile: meeting.leadProfile,
+            leadProfileOther: meeting.leadProfileOther,
+            closeChance: meeting.closeChance,
             revision: meeting.revision,
           },
           newValues: {
@@ -1864,6 +1885,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
             observation,
             outcome,
             qualification,
+            ...salesCall,
             revision: updated.revision,
             ...((parsed.data.action === "ATTENDED" || parsed.data.action === "EDIT") && parsed.data.leadDestination
               ? { leadDestination: parsed.data.leadDestination } : {}),
