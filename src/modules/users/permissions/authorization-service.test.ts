@@ -80,6 +80,29 @@ describe("authorization service", () => {
   });
 
   it.each([
+    { permission: PermissionKeys.LEADS_READ, resourceType: "Lead", ownsMeeting: true, allowed: true },
+    { permission: PermissionKeys.LEADS_READ, resourceType: "LeadScore", ownsMeeting: true, allowed: true },
+    { permission: PermissionKeys.LEADS_READ, resourceType: "LeadPipeline", ownsMeeting: true, allowed: true },
+    { permission: PermissionKeys.TASKS_READ, resourceType: "Lead", ownsMeeting: true, allowed: true },
+    { permission: PermissionKeys.LEADS_READ, resourceType: "Lead", ownsMeeting: false, allowed: false },
+    { permission: PermissionKeys.LEADS_WRITE, resourceType: "Lead", ownsMeeting: true, allowed: false },
+    { permission: PermissionKeys.TASKS_WRITE, resourceType: "Lead", ownsMeeting: true, allowed: false },
+    { permission: PermissionKeys.LEADS_READ, resourceType: "LeadList", ownsMeeting: true, allowed: false },
+  ])("closer lê o lead da própria reunião mesmo com outro dono: $permission/$resourceType/$ownsMeeting", async ({ permission, resourceType, ownsMeeting, allowed }) => {
+    const meetingLookup = vi.fn().mockImplementation(async ({ where }) => ownsMeeting && where.ownerMemberId === context.memberId ? { id: "meeting-1" } : null);
+    const service = createAuthorizationService({ database: {
+      workspaceMember: { findFirst: vi.fn().mockResolvedValue({ id: context.memberId }) },
+      actor: { findFirst: vi.fn().mockResolvedValue({ id: context.actorId }) },
+      rolePermission: { findFirst: vi.fn().mockResolvedValue({ scope: "OWN" }) },
+      lead: { findFirst: vi.fn().mockResolvedValue(null) },
+      meeting: { findFirst: meetingLookup },
+    } as never });
+    const closer = { ...context, roleKey: "closer", roleName: "Closer" };
+    const decision = await service.authorize(closer, permission, { workspaceId: context.workspaceId, resourceType, resourceId: "lead-1", ownerMemberId: "other-member" });
+    expect(decision).toMatchObject(allowed ? { allowed: true, scope: "OWN" } : { allowed: false, reason: "OUTSIDE_SCOPE" });
+  });
+
+  it.each([
     { permission: PermissionKeys.LEADS_READ, resourceType: "Lead", advertising: true, verified: true, allowed: true },
     { permission: PermissionKeys.LEADS_WRITE, resourceType: "LeadPipeline", advertising: true, verified: true, allowed: true },
     { permission: PermissionKeys.TASKS_WRITE, resourceType: "Lead", advertising: true, verified: true, allowed: true },

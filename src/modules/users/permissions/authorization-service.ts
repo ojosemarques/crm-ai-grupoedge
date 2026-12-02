@@ -352,6 +352,21 @@ export function createAuthorizationService(options: AuthorizationServiceOptions)
         });
         if (meeting) return { allowed: true, scope: "WORKSPACE" };
       }
+      // The closer who owns a meeting must open that lead's record from the
+      // agenda even when another seller owns the lead. Read-only.
+      if (linkedLeadRead) {
+        const ownMeeting = await options.database.meeting.findFirst({
+          where: {
+            workspaceId: context.workspaceId,
+            leadId: resource.resourceId,
+            ownerMemberId: context.memberId,
+            deletedAt: null,
+            lead: { deletedAt: null },
+          },
+          select: { id: true },
+        });
+        if (ownMeeting) return { allowed: true, scope: grant.scope };
+      }
       return {
         allowed: false,
         reason: "OUTSIDE_SCOPE",
