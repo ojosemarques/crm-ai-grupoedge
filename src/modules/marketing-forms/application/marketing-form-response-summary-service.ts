@@ -6,6 +6,8 @@ import {
   type MarketingFormResponseSummary,
 } from "@/modules/marketing-forms/domain/marketing-form-response-summary";
 
+const PARTIAL_LEAD_KEY = "marketing-form-partial-lead:";
+
 export async function responsesByLead(
   database: PrismaClient,
   workspaceId: string,
@@ -20,6 +22,7 @@ export async function responsesByLead(
       OR: [
         ...EXTERNAL_QUIZ_IDS.map((id) => ({ channel: "FORM" as const, rawPayload: { path: ["quizResponse", "quiz", "id"], equals: id } })),
         { marketingFormId: { not: null }, marketingFormVersionId: { not: null }, marketingFormReceiptId: { not: null } },
+        { marketingFormId: { not: null }, marketingFormReceiptId: null, idempotencyKey: { startsWith: PARTIAL_LEAD_KEY } },
         { channel: "AD", formIdentifier: { startsWith: "meta-native:" }, rawPayload: { path: ["provider"], equals: "META_LEAD_ADS" } },
       ],
     },
@@ -33,26 +36,38 @@ export async function responsesByLead(
       id: true,
       submittedAt: true,
       rawPayload: true,
+      idempotencyKey: true,
     },
   });
   const receiptIds = submissions.flatMap((submission) => submission.marketingFormReceiptId ? [submission.marketingFormReceiptId] : []);
+  // Leads created from an unfinished CRM form keep their answers in the partial response.
+  const partialIds = submissions.flatMap((submission) => !submission.marketingFormReceiptId && submission.idempotencyKey.startsWith(PARTIAL_LEAD_KEY)
+    ? [submission.idempotencyKey.slice(PARTIAL_LEAD_KEY.length)] : []);
+  const partials = partialIds.length ? await database.marketingFormPartialResponse.findMany({
+    where: { workspaceId, id: { in: partialIds }, deletedAt: null },
+    select: { id: true, marketingFormId: true, marketingFormVersionId: true, lastAnsweredAt: true, answers: true },
+  }) : [];
+  const needsDefinitions = receiptIds.length > 0 || partials.length > 0;
   const [receipts, forms, versions] = await Promise.all([
     receiptIds.length ? database.marketingFormReceipt.findMany({
       where: { workspaceId, id: { in: receiptIds }, status: "ACCEPTED", deletedAt: null },
       select: { id: true, marketingFormId: true, marketingFormVersionId: true, submittedAt: true, answers: true },
     }) : [],
-    receiptIds.length ? database.marketingForm.findMany({
+    needsDefinitions ? database.marketingForm.findMany({
       where: { workspaceId, id: { in: submissions.flatMap((submission) => submission.marketingFormId ? [submission.marketingFormId] : []) } },
       select: { id: true, name: true },
     }) : [],
-    receiptIds.length ? database.marketingFormVersion.findMany({
-      where: { workspaceId, id: { in: submissions.flatMap((submission) => submission.marketingFormVersionId ? [submission.marketingFormVersionId] : []) } },
+    needsDefinitions ? database.marketingFormVersion.findMany({
+      where: { workspaceId, id: { in: [...submissions.flatMap((submission) => submission.marketingFormVersionId ? [submission.marketingFormVersionId] : []), ...partials.map((partial) => partial.marketingFormVersionId)] } },
       select: { id: true, definition: true },
     }) : [],
   ]);
   const receiptById = new Map(receipts.map((receipt) => [receipt.id, receipt]));
   const formNameById = new Map(forms.map((form) => [form.id, form.name]));
   const definitionById = new Map(versions.map((version) => [version.id, version.definition]));
+  const partialById = new Map(partials.map((partial) => [partial.id, partial]));
+  const completedForms = new Set(submissions.flatMap((submission) => submission.leadId && submission.marketingFormReceiptId && receiptById.has(submission.marketingFormReceiptId)
+    ? [`${submission.leadId}:${submission.marketingFormId}`] : []));
   const result = new Map<string, MarketingFormResponseSummary[]>();
   for (const submission of submissions) {
     const raw = submission.rawPayload as Record<string, unknown> | null;
@@ -80,6 +95,21 @@ export async function responsesByLead(
         });
         result.set(submission.leadId, current);
       }
+      continue;
+    }
+    if (submission.leadId && submission.marketingFormId && !submission.marketingFormReceiptId) {
+      const partial = partialById.get(submission.idempotencyKey.slice(PARTIAL_LEAD_KEY.length));
+      // A later completed submission of the same form supersedes the partial one.
+      if (!partial || partial.marketingFormId !== submission.marketingFormId || completedForms.has(`${submission.leadId}:${submission.marketingFormId}`)) continue;
+      const answers = summarizeMarketingFormAnswers(definitionById.get(partial.marketingFormVersionId), partial.answers);
+      if (!answers.length) continue;
+      const current = result.get(submission.leadId) ?? [];
+      current.push({
+        receiptId: submission.id, completionStatus: "PARTIAL",
+        formName: `${formNameById.get(submission.marketingFormId) ?? "Formulário"} · Incompleto`,
+        submittedAt: partial.lastAnsweredAt.toISOString(), phone: submission.submittedPhone, answers,
+      });
+      result.set(submission.leadId, current);
       continue;
     }
     if (!submission.leadId || !submission.marketingFormReceiptId || !submission.marketingFormId || !submission.marketingFormVersionId) continue;
