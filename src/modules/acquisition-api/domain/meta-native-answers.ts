@@ -22,3 +22,11 @@ export function metaNativeAnswers(form: { name?: unknown; questions?: unknown },
     }),
   };
 }
+
+// Meta returns multiple-choice answers as option keys ("de_r$_300_a_r$_500").
+// Free-text answers keep their spaces and are shown as typed.
+export function readableMetaNativeValue(value: string) {
+  if (!value.includes("_") || /\s/.test(value)) return value;
+  const text = value.replace(/_+/g, " ").replace(/\br\$/gi, "R$").trim();
+  return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
+}
