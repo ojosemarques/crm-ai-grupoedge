@@ -99,6 +99,17 @@ const nextActionSchema = z.object({
 }).strict();
 const leadDestinationSchema = z.enum(["MEETING_COMPLETED", "PROPOSAL"]);
 
+const meetingListQuerySchema = z.object({
+  from: z.string().datetime({ offset: true }),
+  to: z.string().datetime({ offset: true }),
+  statuses: z.array(z.enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"])).max(5).optional(),
+  closerId: z.string().uuid().optional(),
+  pipelineId: z.string().uuid().optional(),
+  page: z.number().int().min(1).max(10_000).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+}).strict().refine((query) => Date.parse(query.to) > Date.parse(query.from)
+  && Date.parse(query.to) - Date.parse(query.from) <= 93 * 86_400_000, { message: "Informe um período válido de até 93 dias." });
+
 const agendaQuerySchema = z.object({
   view: z.enum(["day", "week"]).default("day"),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -553,6 +564,21 @@ export function createMeetingService(options: MeetingServiceOptions) {
     return rows.map((row) => ({ id: row.id, name: row.user.displayName }));
   }
 
+  function meetingOwnerFilter(
+    context: AuthenticatedContext,
+    scope: PermissionScope,
+    allowedCloserIds: ReadonlySet<string>,
+    closerId: string | undefined,
+  ): Prisma.MeetingWhereInput {
+    if (closerId) return { ownerMemberId: closerId };
+    if (scope === "OWN") {
+      return context.roleKey === AccessRoleKeys.SDR
+        ? { OR: [{ ownerMemberId: context.memberId }, { createdByActorId: context.actorId }] }
+        : { ownerMemberId: context.memberId };
+    }
+    return scope === "TEAM" ? { ownerMemberId: { in: [...allowedCloserIds] } } : {};
+  }
+
   function schedulingScope(context: AuthenticatedContext, decision: AuthorizationDecision): PermissionScope | null {
     if (!decision.allowed) return null;
     return context.roleKey === AccessRoleKeys.SDR || isWorkspaceMeetingScheduler(context)
@@ -645,15 +671,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
         ownerMemberId: parsed.data.closerId,
       });
     }
-    const ownerFilter: Prisma.MeetingWhereInput = parsed.data.closerId
-      ? { ownerMemberId: parsed.data.closerId }
-      : readDecision.scope === "OWN"
-        ? context.roleKey === AccessRoleKeys.SDR
-          ? { OR: [{ ownerMemberId: context.memberId }, { createdByActorId: context.actorId }] }
-          : { ownerMemberId: context.memberId }
-        : readDecision.scope === "TEAM"
-          ? { ownerMemberId: { in: [...allowedCloserIds] } }
-          : {};
+    const ownerFilter = meetingOwnerFilter(context, readDecision.scope, allowedCloserIds, parsed.data.closerId);
     const externalOwnerFilter = parsed.data.closerId
       ? { memberId: parsed.data.closerId }
       : readDecision.scope === "OWN"
@@ -752,6 +770,86 @@ export function createMeetingService(options: MeetingServiceOptions) {
       }),
       externalEvents: externalRows.map((row) => serializeGoogleCalendarEvent(row, context.memberId)),
     });
+  }
+
+  // Period listing for reporting: same RBAC as the agenda, plus the outcome the
+  // seller recorded when closing the meeting.
+  async function listMeetings(context: AuthenticatedContext, payload: unknown) {
+    const parsed = meetingListQuerySchema.safeParse(payload);
+    if (!parsed.success) invalidInput(parsed.error);
+    const query = parsed.data;
+    const resource = { workspaceId: context.workspaceId, resourceType: "MeetingAgenda", memberId: context.memberId };
+    const readDecision = await options.authorization.authorize(context, PermissionKeys.MEETINGS_READ, resource);
+    if (!readDecision.allowed) {
+      await options.authorization.assertAuthorized(context, PermissionKeys.MEETINGS_READ, resource);
+      throw new Error("unreachable");
+    }
+    const allowedCloserIds = new Set((await closerOptions(context, readDecision.scope)).map((closer) => closer.id));
+    if (query.closerId && !allowedCloserIds.has(query.closerId)) {
+      await options.authorization.assertAuthorized(context, PermissionKeys.MEETINGS_READ, {
+        workspaceId: context.workspaceId, resourceType: "MeetingAgendaCloser", ownerMemberId: query.closerId,
+      });
+    }
+    const where: Prisma.MeetingWhereInput = {
+      workspaceId: context.workspaceId,
+      deletedAt: null,
+      startsAt: { gte: new Date(query.from), lt: new Date(query.to) },
+      ...(query.statuses?.length ? { status: { in: query.statuses } } : {}),
+      ...(query.pipelineId ? { lead: { pipelineId: query.pipelineId } } : {}),
+      AND: [meetingOwnerFilter(context, readDecision.scope, allowedCloserIds, query.closerId)],
+    };
+    const [rows, total, groups, timeZone] = await Promise.all([
+      options.database.meeting.findMany({
+        where,
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: {
+          id: true, title: true, status: true, startsAt: true, endsAt: true, durationMinutes: true,
+          outcome: true, observation: true, qualification: true,
+          completedAt: true, noShowAt: true, cancelledAt: true, opportunityId: true,
+          owner: { select: { id: true, user: { select: { displayName: true } } } },
+          lead: {
+            select: {
+              id: true, fullName: true, jobTitle: true, organizationName: true, stateCode: true,
+              pipeline: { select: { id: true, name: true } },
+              currentStage: { select: { name: true } },
+              tags: { where: { removedAt: null, tag: { deletedAt: null } }, select: { tag: { select: { name: true } } } },
+            },
+          },
+        },
+      }),
+      options.database.meeting.count({ where }),
+      options.database.meeting.groupBy({ by: ["ownerMemberId", "status"], where, _count: { _all: true } }),
+      workspace(context).then((row) => row.timeZone),
+    ]);
+    const owners = await options.database.workspaceMember.findMany({
+      where: { workspaceId: context.workspaceId, id: { in: [...new Set(groups.map((group) => group.ownerMemberId))] } },
+      select: { id: true, user: { select: { displayName: true } } },
+    });
+    const ownerNames = new Map(owners.map((owner) => [owner.id, owner.user.displayName]));
+    const totals = new Map<string, { ownerMemberId: string; ownerName: string; total: number; byStatus: Record<string, number> }>();
+    for (const group of groups) {
+      const entry = totals.get(group.ownerMemberId)
+        ?? { ownerMemberId: group.ownerMemberId, ownerName: ownerNames.get(group.ownerMemberId) ?? "", total: 0, byStatus: {} };
+      entry.total += group._count._all;
+      entry.byStatus[group.status] = group._count._all;
+      totals.set(group.ownerMemberId, entry);
+    }
+    return {
+      timeZone, from: query.from, to: query.to, page: query.page, pageSize: query.pageSize, total,
+      hasMore: query.page * query.pageSize < total,
+      totalsByOwner: [...totals.values()].sort((left, right) => right.total - left.total),
+      items: rows.map(({ owner, lead, ...meeting }) => ({
+        ...meeting,
+        owner: { id: owner.id, name: owner.user.displayName },
+        lead: {
+          id: lead.id, fullName: lead.fullName, jobTitle: lead.jobTitle, organizationName: lead.organizationName,
+          stateCode: lead.stateCode, pipeline: lead.pipeline, stage: lead.currentStage.name,
+          tags: lead.tags.map((item) => item.tag.name),
+        },
+      })),
+    };
   }
 
   async function getLeadMeetings(context: AuthenticatedContext, payload: unknown): Promise<LeadMeetingsScreen> {
@@ -2193,7 +2291,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
     });
   }
 
-  return Object.freeze({ getAgenda, getLeadMeetings, getScheduleLeadOption, searchLeadOptions, schedule, scheduleFromPublicForm, rescheduleFromPublicForm, act, reassign, recordPipelineOutcome, getBriefing, recordTranscript });
+  return Object.freeze({ getAgenda, listMeetings, getLeadMeetings, getScheduleLeadOption, searchLeadOptions, schedule, scheduleFromPublicForm, rescheduleFromPublicForm, act, reassign, recordPipelineOutcome, getBriefing, recordTranscript });
 }
 
 let service: ReturnType<typeof createMeetingService> | undefined;
