@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { CopilotDrawer } from "@/components/layout/copilot-drawer";
 import { GlobalSearch } from "@/components/layout/global-search";
 import { isPublicShellRoute, isStandaloneShellRoute } from "@/components/layout/app-shell-routes";
-import { useShellBackgroundPath } from "@/components/layout/shell-background-path";
 import { announceCompanySwitch, useCompanySession } from "@/components/layout/use-company-session";
 import { IntentLink } from "@/components/navigation/intent-link";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -162,7 +161,6 @@ const serverLayoutSnapshot = () => false;
 
 export function AppShell({ children, initialSession }: Readonly<{ children: ReactNode; initialSession: AppShellSession | null }>) {
   const pathname = usePathname();
-  const navPath = useShellBackgroundPath() ?? pathname;
   const session = initialSession;
   const [menuOpen, setMenuOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
@@ -248,7 +246,7 @@ export function AppShell({ children, initialSession }: Readonly<{ children: Reac
     (!item.roles || (roleKey && item.roles.includes(roleKey))),
   );
   const availableSections = sections.map((section) => ({ ...section, items: section.paths.flatMap((href) => allowedItems.filter((item) => item.href === href)) })).filter((section) => section.items.length > 0);
-  const activeSection = availableSections.find((section) => section.items.some((item) => isActive(navPath, item.href))) ?? availableSections.find((section) => section.key === "work");
+  const activeSection = availableSections.find((section) => section.items.some((item) => isActive(pathname, item.href))) ?? availableSections.find((section) => section.key === "work");
   const mobileCriticalItems = ["/meu-dia", "/inbox", "/atividades", "/dashboard"]
     .flatMap((href) => allowedItems.filter((item) => item.href === href));
   const isPolitizaiWorkspace = session?.workspace.slug.trim().toLowerCase() === "politizai";
@@ -278,7 +276,7 @@ export function AppShell({ children, initialSession }: Readonly<{ children: Reac
           <div className={styles.sidebarHeading}><Icon name={activeSection?.icon ?? "dashboard"} size={15} /><span>{activeSection?.label ?? "Workspace"}</span></div>
           <nav aria-label="Navegação da área" className={styles.contextNav}>
             {activeSection?.items.map((item, index) => (
-              <IntentLink aria-current={isActive(navPath, item.href) ? "page" : undefined} aria-label={labels[item.href] ?? item.label} className={styles.contextLink} href={item.href} key={item.href} onClick={() => setMenuOpen(false)} title={labels[item.href] ?? item.label}>
+              <IntentLink aria-current={isActive(pathname, item.href) ? "page" : undefined} aria-label={labels[item.href] ?? item.label} className={styles.contextLink} href={item.href} key={item.href} onClick={() => setMenuOpen(false)} title={labels[item.href] ?? item.label}>
                 <span className={styles.navIcon} data-color={index % 5}><Icon name={item.icon} size={15} /></span><span>{labels[item.href] ?? item.label}</span>
               </IntentLink>
             ))}
@@ -319,7 +317,7 @@ export function AppShell({ children, initialSession }: Readonly<{ children: Reac
         <div className={styles.mobileBar}><button aria-controls="menu-principal" aria-expanded={menuOpen} onClick={() => { setProfileMenuOpen(false); setMenuOpen((open) => !open); }} type="button"><Icon name="dashboard" size={17} />{activeSection?.label ?? "Navegação"}<span>⌄</span></button></div>
         <nav aria-label="Atalhos operacionais" className={styles.mobileDock}>
           {mobileCriticalItems.map((item) => (
-            <IntentLink aria-current={isActive(navPath, item.href) ? "page" : undefined} href={item.href} key={item.href} onClick={() => setMenuOpen(false)}>
+            <IntentLink aria-current={isActive(pathname, item.href) ? "page" : undefined} href={item.href} key={item.href} onClick={() => setMenuOpen(false)}>
               <Icon name={item.icon} size={18} />
               <span>{item.href === "/dashboard" ? "Painel" : item.label}</span>
             </IntentLink>
