@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import styles from "./agenda-workspace.module.css";
 import { AccessibleDialog } from "@/components/ui/accessible-dialog";
@@ -120,6 +120,7 @@ export function AgendaWorkspace({ initialLead, initialMeetingId, initialScreen }
     router.push(`/agenda?${query.toString()}`);
   }
   const [pending, setPending] = useState(false);
+  const [leadFilePending, startLeadFile] = useTransition();
   const [notice, setNotice] = useState<string | null>(null);
   const normalizedLeadQuery = leadQuery.trim();
   const showLeadOptions = leadListOpen && !scheduleLeadId && normalizedLeadQuery.length >= 2 && leadSearchState === "IDLE" && leadSearchOptions.length > 0;
@@ -251,9 +252,11 @@ export function AgendaWorkspace({ initialLead, initialMeetingId, initialScreen }
       {meeting.bookingViewOnly ? <p className="text-xs text-muted-foreground">Reunião encaminhada para {meeting.closerName}.</p> : <>
         <div className={styles.detailLinks}><Link href={`/agenda/reunioes/${meeting.id}`}>Abrir briefing do closer →</Link>{meeting.calendarSync.conferenceUrl ? <a href={meeting.calendarSync.conferenceUrl} rel="noreferrer" target="_blank">Entrar no Google Meet</a> : <Link href="/integracoes/calendario">Conectar calendário</Link>}{meeting.opportunityId ? <Link href={`/oportunidades?opportunityId=${meeting.opportunityId}`}>Abrir oportunidade</Link> : null}</div>
         <MeetingActions meeting={meeting} onCommitted={refresh} reassignmentCloserOptions={screen.reassignmentCloserOptions} onOpenLead={() => {
+        const query = new URLSearchParams(window.location.search);
+        query.delete("meetingId");
+        query.set("ficha", meeting.leadId);
         setSelectedMeetingId(null);
-        setScreen(null);
-        router.push(`/leads/${meeting.leadId}/historico`, { scroll: false });
+        startLeadFile(() => router.push(`/agenda?${query.toString()}`, { scroll: false }));
         }} />
       </>}
     </div>;
@@ -295,6 +298,7 @@ export function AgendaWorkspace({ initialLead, initialMeetingId, initialScreen }
           return <section className={styles.dayColumn} data-today={day === today} key={day}><header><span>{new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</span><strong>{Number(day.slice(-2))}</strong></header><div className={styles.dayEvents}>{meetings.map((meeting) => <button className={styles.event} data-status={meeting.operationalStatus} key={meeting.id} onClick={() => { setSelectedExternalEventId(null); setSelectedMeetingId(meeting.id); }} type="button"><span className={styles.eventTime}>{new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: screen.timeZone }).format(new Date(meeting.startsAt))} · {meeting.durationMinutes} min</span><strong>{meeting.title}</strong><span>{meeting.leadName}</span><small>{meeting.closerName}</small><small>Agendada por: {meeting.scheduledByName}</small></button>)}{externalEvents.map((event) => <button className={styles.event} data-source="google" key={event.id} onClick={() => { setSelectedMeetingId(null); setSelectedExternalEventId(event.id); }} type="button"><span className={styles.eventTime}>{event.allDay ? "Dia inteiro" : new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: screen.timeZone }).format(new Date(event.startsAt))}</span><strong>{event.title}</strong><span>Google Calendar</span><small>{event.ownerName}</small><small>Agendado por: {event.scheduledByName}</small></button>)}{meetings.length === 0 && externalEvents.length === 0 ? <p className={styles.freeDay}>Sem compromissos</p> : null}</div></section>;
         })}</div></div> : <div className={styles.meetingList}>{visibleMeetings.map((meeting) => <article className={styles.listCard} key={meeting.id}><h3>{meeting.title}</h3>{meetingDetail(meeting)}</article>)}{visibleExternalEvents.map((event) => <article className={styles.listCard} key={event.id}><h3>{event.title}</h3>{externalEventDetail(event)}</article>)}{visibleMeetings.length === 0 && visibleExternalEvents.length === 0 ? <EmptyState description="Selecione outro período ou ajuste os filtros da agenda." title="Nenhum compromisso neste período" /> : null}</div>}
       </section>
+      {leadFilePending ? <div aria-label="Abrindo ficha do lead" className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="status"><div className="surface-panel w-full max-w-5xl p-6"><div className="skeleton h-10 w-72" /><div className="skeleton mt-5 h-80" /></div></div> : null}
       {selectedMeeting ? <AccessibleDialog className={styles.dialog!} labelledBy="meeting-title" onDismiss={() => setSelectedMeetingId(null)}><div className={styles.dialogHeader}><div><span>Reunião</span><h2 id="meeting-title">{selectedMeeting.title}</h2></div><button aria-label="Fechar detalhes" onClick={() => setSelectedMeetingId(null)} type="button">×</button></div>{meetingDetail(selectedMeeting)}</AccessibleDialog> : null}
       {selectedExternalEvent ? <AccessibleDialog className={styles.dialog!} labelledBy="google-event-title" onDismiss={() => setSelectedExternalEventId(null)}><div className={styles.dialogHeader}><div><span>Google Calendar</span><h2 id="google-event-title">{selectedExternalEvent.title}</h2></div><button aria-label="Fechar detalhes" onClick={() => setSelectedExternalEventId(null)} type="button">×</button></div>{externalEventDetail(selectedExternalEvent)}</AccessibleDialog> : null}
       {showSchedule ? <AccessibleDialog busy={pending} className={styles.dialog!} labelledBy="schedule-title" onDismiss={closeSchedule}><div className={styles.dialogHeader}><div><span>Agenda</span><h2 id="schedule-title">Agendar reunião</h2></div><button aria-label="Fechar agendamento" disabled={pending} onClick={closeSchedule} type="button">×</button></div>{screen.canSchedule ? <form className={styles.scheduleForm} onSubmit={schedule}>

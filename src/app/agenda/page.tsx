@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
 import { AgendaWorkspace } from "@/app/agenda/agenda-workspace";
+import { LeadHistoryContent } from "@/app/leads/[leadId]/historico/lead-history-content";
+import { LeadHistoryModal } from "@/app/pipeline/lead-history-modal";
 import { PageHeader } from "@/components/layout/page-header";
 import { requirePageAuthentication } from "@/modules/auth/http/authentication-guards";
 import { getMeetingService } from "@/modules/meetings/application/meeting-service";
@@ -10,6 +12,17 @@ export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 function first(value: string | string[] | undefined) { return Array.isArray(value) ? value[0] : value; }
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function agendaHrefWithout(params: Record<string, string | string[] | undefined>, key: string) {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    const item = first(value);
+    if (name !== key && item !== undefined) query.set(name, item);
+  }
+  const search = query.toString();
+  return search ? `/agenda?${search}` : "/agenda";
+}
 
 export default async function AgendaPage({ searchParams }: Readonly<{ searchParams: SearchParams }>) {
   const context = await requirePageAuthentication();
@@ -33,6 +46,7 @@ export default async function AgendaPage({ searchParams }: Readonly<{ searchPara
     throw error;
   }
   const selectedMeeting = screen.meetings.find((meeting) => meeting.id === meetingId);
+  const leadFileId = first(params.ficha);
   return (
     <main className="page-canvas">
       <PageHeader
@@ -47,6 +61,11 @@ export default async function AgendaPage({ searchParams }: Readonly<{ searchPara
         initialScreen={screen}
         key={`${selectedLead?.id ?? ""}:${selectedMeeting?.id ?? ""}`}
       />
+      {leadFileId && uuidPattern.test(leadFileId) ? (
+        <LeadHistoryModal closeHref={agendaHrefWithout(params, "ficha")} closeLabel="Fechar ficha e voltar à agenda" compact key={leadFileId}>
+          <LeadHistoryContent autoOpenActivityPanel={false} embedded leadId={leadFileId} />
+        </LeadHistoryModal>
+      ) : null}
     </main>
   );
 }

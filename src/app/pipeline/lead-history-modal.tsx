@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, type ReactNode } from "react";
 
-import { useKeepShellOn } from "@/components/layout/shell-background-path";
 import { AccessibleDialog } from "@/components/ui/accessible-dialog";
 import styles from "@/app/pipeline/lead-history-modal.module.css";
 
@@ -11,23 +10,26 @@ export function LeadHistoryModal({
   children,
   closeLabel = "Fechar ficha e voltar ao pipeline",
   refreshOnClose = false,
-  backgroundPath,
+  closeHref,
   compact = false,
 }: Readonly<{
   children: ReactNode;
   closeLabel?: string;
   refreshOnClose?: boolean;
-  /** Page left visible behind the modal; keeps it highlighted in the navigation. */
-  backgroundPath?: string;
+  /** Rendered by the page itself (not an intercepted route): closing replaces the URL with this one. */
+  closeHref?: string;
   /** Leaves the page behind visible around the modal. */
   compact?: boolean;
 }>) {
   const router = useRouter();
-  useKeepShellOn(backgroundPath);
   const close = useCallback(() => {
+    if (closeHref) {
+      router.replace(closeHref, { scroll: false });
+      return;
+    }
     router.back();
     if (refreshOnClose) window.setTimeout(() => router.refresh(), 0);
-  }, [refreshOnClose, router]);
+  }, [closeHref, refreshOnClose, router]);
 
   return (
     <AccessibleDialog
