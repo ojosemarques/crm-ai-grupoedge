@@ -32,6 +32,7 @@ export type MeetingListItem = Readonly<{
   leadId: string;
   opportunityId: string | null;
   leadName: string;
+  leadPhone: string | null;
   ownerMemberId: string;
   closerName: string;
   scheduledByName: string;

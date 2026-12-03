@@ -57,6 +57,9 @@
 .detailMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .detailMeta > span:last-child { font-size: 11px; color: var(--text-muted); }
 .meetingDetail > .observation { white-space: pre-wrap; background: var(--surface-muted); padding: 12px; border-radius: 8px; }
+.meetingDetail > .leadPhone a { color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.meetingDetail > .leadPhone button { border: 1px solid var(--border); border-radius: 999px; background: var(--surface-muted); color: var(--text); cursor: pointer; font-size: 11px; padding: 2px 10px; }
+.meetingDetail > .leadPhone button:hover { background: var(--primary-soft); color: var(--primary); }
 .detailLinks { display: flex; gap: 18px; font-size: 11px; color: var(--primary); }
 .dialog { max-width: 620px; padding: 26px; }
 .dialogHeader { display: flex; justify-content: space-between; gap: 20px; align-items: start; margin-bottom: 24px; }

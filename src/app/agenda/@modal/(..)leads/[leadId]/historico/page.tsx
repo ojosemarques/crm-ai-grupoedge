@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default async function AgendaLeadHistoryModalPage({ params }: Readonly<{ params: Promise<{ leadId: string }> }>) {
   const { leadId } = await params;
   return (
-    <LeadHistoryModal closeLabel="Fechar ficha e voltar à agenda" refreshOnClose>
+    <LeadHistoryModal backgroundPath="/agenda" closeLabel="Fechar ficha e voltar à agenda" compact refreshOnClose>
       <LeadHistoryContent autoOpenActivityPanel={false} embedded leadId={leadId} />
     </LeadHistoryModal>
   );
