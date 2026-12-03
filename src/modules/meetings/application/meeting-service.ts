@@ -223,7 +223,7 @@ const transcriptSchema = z.object({
 type MeetingRow = Prisma.MeetingGetPayload<{
   include: {
     participants: true;
-    lead: { select: { fullName: true; pipeline: { select: { name: true } } } };
+    lead: { select: { fullName: true; normalizedPhone: true; pipeline: { select: { name: true } } } };
     owner: { select: { user: { select: { displayName: true } } } };
     createdBy: { select: { displayName: true } };
     calendarLinks: { select: { syncState: true }; take: 1 };
@@ -322,6 +322,7 @@ function serializeMeeting(row: MeetingRow, now: Date, canWrite: boolean): Meetin
     leadId: row.leadId,
     opportunityId: row.opportunityId,
     leadName: row.lead.fullName,
+    leadPhone: row.lead.normalizedPhone,
     ownerMemberId: row.ownerMemberId,
     closerName: row.owner.user.displayName,
     scheduledByName: row.createdBy.displayName,
@@ -710,7 +711,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
           ...ownerFilter,
         },
         include: {
-          lead: { select: { fullName: true, pipeline: { select: { name: true } } } },
+          lead: { select: { fullName: true, normalizedPhone: true, pipeline: { select: { name: true } } } },
           owner: { select: { user: { select: { displayName: true } } } },
           createdBy: { select: { displayName: true } },
           calendarLinks: { select: { syncState: true }, take: 1, orderBy: { createdAt: "asc" } },
@@ -924,7 +925,7 @@ export function createMeetingService(options: MeetingServiceOptions) {
       options.database.meeting.findMany({
         where: { workspaceId: context.workspaceId, leadId: lead.id, deletedAt: null },
         include: {
-          lead: { select: { fullName: true, pipeline: { select: { name: true } } } },
+          lead: { select: { fullName: true, normalizedPhone: true, pipeline: { select: { name: true } } } },
           owner: { select: { user: { select: { displayName: true } } } },
           createdBy: { select: { displayName: true } },
           calendarLinks: { select: { syncState: true }, take: 1, orderBy: { createdAt: "asc" } },

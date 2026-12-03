@@ -61,6 +61,25 @@ async function responseMessage(response: Response) {
   return body;
 }
 
+function formatPhone(phone: string) {
+  const match = /^\+55(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
+  return match ? `(${match[1]}) ${match[2]}-${match[3]}` : phone;
+}
+
+function LeadPhoneLine({ phone }: Readonly<{ phone: string }>) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    await navigator.clipboard.writeText(phone.replace(/^\+55/, ""));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }
+  return <p className={styles.leadPhone}>
+    <Icon name="telefone" size={16} />
+    <a href={`https://web.whatsapp.com/send?phone=${phone.replace(/\D/g, "")}`} rel="noreferrer" target="_blank" title="Abrir conversa no WhatsApp Web">{formatPhone(phone)}</a>
+    <button onClick={() => void copy()} type="button">{copied ? "Copiado" : "Copiar"}</button>
+  </p>;
+}
+
 export function AgendaWorkspace({ initialLead, initialMeetingId, initialScreen }: Readonly<{
   initialLead: LeadOption | null;
   initialMeetingId: string | undefined;
@@ -224,6 +243,7 @@ export function AgendaWorkspace({ initialLead, initialMeetingId, initialScreen }
       </div>
       <p><Icon name="agenda" size={16} />{formatDate(meeting.startsAt, screen.timeZone)}</p>
       <p><Icon name="leads" size={16} />{meeting.leadName} · {meeting.closerName}</p>
+      {meeting.leadPhone ? <LeadPhoneLine phone={meeting.leadPhone} /> : null}
       <p><Icon name="equipe" size={16} />Agendada por: {meeting.scheduledByName}</p>
       {meeting.participants.map((guest) => <p key={guest.email}><Icon name="notificacoes" size={16} />Participante: {guest.email} · {participantResponseLabels[guest.responseStatus]}</p>)}
       {meeting.observation ? <p className={styles.observation}>{meeting.observation}</p> : null}
