@@ -45,6 +45,9 @@ const AUTO_SYNC_OUTAGE_RETRY_MS = 60 * 60_000;
 const REPORTING_TARGET_ERROR_PREFIX = "META_REPORTING_TARGET_";
 // Allow more than the 60-second serverless worker limit before taking over.
 const SYNC_EXPIRY_MS = 5 * 60_000;
+// Persisting one window is hundreds of sequential writes over Hyperdrive; 30s was
+// exceeded once a day reached ~77 ad rows. Stays well under SYNC_EXPIRY_MS.
+const PERSIST_TIMEOUT_MS = 120_000;
 const expiredSync = {
   errorClass: "INTERNAL",
   errorCode: "META_SYNC_EXPIRED",
@@ -430,7 +433,7 @@ export function createMetaAdsService(options: Options) {
         await tx.integrationConnection.update({ where: { id: connection.id }, data: { status: "CONNECTED", capabilityLevel: "CONNECTED", enabled: true, lastSucceededAt: finishedAt, lastErroredAt: null, currentErrorClass: null, currentErrorCode: null, currentErrorMessage: null, revision: { increment: 1 }, updatedByActorId: context.actorId } });
         await audit(tx, context, { action: "integration.meta_ads.sync_completed", entityId: connection.id, requestId: input.correlationId, changes: { runId: run.id, mode: input.mode, since, until, graphApiVersion: config.graphApiVersion, selectedAccountCount: config.selectedAccountIds.length, readCount: payload.insights.length, createdCount, updatedCount, ignoredCount, rawPayloadPersisted: false, automaticAttribution: false } });
         return updated;
-      }, { isolationLevel: "Serializable", timeout: 30_000 });
+      }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: PERSIST_TIMEOUT_MS });
     } catch (error) {
       const failure = options.adapter.classifyError(error); const finishedAt = options.now();
       const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" && /^P\d{4}$/.test(error.code) ? error.code : undefined;
