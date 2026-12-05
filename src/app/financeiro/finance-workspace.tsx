@@ -92,7 +92,7 @@ export function FinanceWorkspace({ initialScreen, section, month, year, goals, c
   const income = entries.filter((row) => text(row.direction ?? row.nature, "") === "INCOME" && row.reportingKind !== "BALANCE_ONLY" && row.reportingKind !== "EXPENSE_REFUND");
   const expenses = entries.filter((row) => text(row.direction ?? row.nature, "") === "EXPENSE" && row.reportingKind !== "BALANCE_ONLY");
   const pending = entries.filter((row) => ["PLANNED", "OPEN", "PENDING", "PARTIALLY_PAID", "OVERDUE", "DUE"].includes(text(row.status, "")));
-  const href = (id: FinanceSection) => id === "fluxo-caixa" ? "/financeiro?section=fluxo-caixa" : id === "metas-forecasting" && section !== "metas-forecasting" ? "/financeiro?section=metas-forecasting" : `/financeiro?section=${id}&month=${month}&year=${year}`;
+  const href = (id: FinanceSection) => id === "fluxo-caixa" ? "/financeiro?section=fluxo-caixa" : id === "metas-forecasting" ? "/financeiro/metas-forecasting" : `/financeiro?section=${id}&month=${month}&year=${year}`;
   const visibleTabs = tabs.filter((tab) => (tab.id !== "metricas-metas" || permissions.commissionsManage === true) && (tab.id !== "metas-forecasting" || growthAccess) && (financeAccess || tab.id === "metas-forecasting"));
   const currentYear = new Date().getFullYear();
 

@@ -14,11 +14,13 @@ async function login(page: Page, email: string) {
 
 test("administrador cria, publica e acompanha o plano em Metas e Forecasting", async ({ page }) => {
   await login(page, DEMO_USERS[0].email);
+  await page.goto("/financeiro");
+  await expect(page.locator(`a[href="/financeiro/metas-forecasting"]:visible`).first()).toBeVisible();
   await page.goto("/financeiro?section=metricas-metas");
   const tabs = page.getByRole("navigation", { name: "Seções do financeiro" });
   await expect(tabs.getByRole("link", { name: "Métricas Metas" })).toBeVisible();
   await tabs.getByRole("link", { name: "Metas e Forecasting" }).click();
-  await expect(page).toHaveURL(/section=metas-forecasting/);
+  await expect(page).toHaveURL(/\/financeiro\/metas-forecasting/);
   const panel = page.getByTestId("growth-plan-panel");
   await expect(panel).toBeVisible();
 
@@ -45,9 +47,11 @@ test("administrador cria, publica e acompanha o plano em Metas e Forecasting", a
 
 test("SDR não vê a aba Metas e Forecasting", async ({ page }) => {
   await login(page, DEMO_USERS[2].email);
-  const response = await page.goto("/financeiro?section=metas-forecasting");
+  const response = await page.goto("/financeiro/metas-forecasting");
   expect(response?.status() ?? 200).toBeLessThan(500);
   await expect(page).toHaveURL(/acesso-negado|login|\/$/);
   await expect(page.getByTestId("growth-plan-panel")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Metas e Forecasting" })).toHaveCount(0);
+  await page.goto("/");
   await expect(page.getByRole("link", { name: "Metas e Forecasting" })).toHaveCount(0);
 });

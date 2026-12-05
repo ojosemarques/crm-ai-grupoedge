@@ -1,6 +1,6 @@
 # Financeiro › Metas e Forecasting
 
-A aba **Metas e Forecasting** (`/financeiro?section=metas-forecasting`) fica logo depois de **Métricas Metas**. Ela compara o plano de crescimento aprovado (o "MAPA") com o realizado do CRM e projeta o semestre. Não altera **Métricas Metas**, as metas por pessoa nem as regras de comissão.
+A aba **Metas e Forecasting** (`/financeiro/metas-forecasting`, também no menu lateral do Financeiro e como aba depois de **Métricas Metas**) compara o plano de crescimento aprovado (o "MAPA") com o realizado do CRM e projeta o semestre. Não altera **Métricas Metas**, as metas por pessoa nem as regras de comissão.
 
 ## Sub-abas
 

@@ -64,8 +64,8 @@ export function GrowthPlanPanel({ data, view }: Readonly<{ data: AnyScreen | Any
   const query = plan ? `&plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}` : "";
   return <div className={styles.root} data-testid="growth-plan-panel">
     <nav aria-label="Metas e Forecasting" className={styles.subtabs}>
-      <Link aria-current={view === "metas" ? "page" : undefined} href={`/financeiro?section=metas-forecasting&view=metas${query}`}>Metas</Link>
-      <Link aria-current={view === "forecasting" ? "page" : undefined} href={`/financeiro?section=metas-forecasting&view=forecasting${query}`}>Forecasting</Link>
+      <Link aria-current={view === "metas" ? "page" : undefined} href={`/financeiro/metas-forecasting?view=metas${query}`}>Metas</Link>
+      <Link aria-current={view === "forecasting" ? "page" : undefined} href={`/financeiro/metas-forecasting?view=forecasting${query}`}>Forecasting</Link>
     </nav>
     {!plan ? <NoPlan canManage={data.permissions.manage} /> : <>
       <PlanHeader data={data} plan={plan} view={view} />
@@ -102,8 +102,8 @@ function PlanHeader({ data, plan, view }: Readonly<{ data: AnyScreen | AnyForeca
         <h2 data-testid="growth-plan-title">{plan.name} · v{plan.version} · {statusLabels[plan.status]}{plan.publishedDate ? ` em ${dateLabel(plan.publishedDate)}` : ""}</h2>
         <p>{plan.description ?? ""} {plan.firstMonth && plan.lastMonth ? `Período: ${monthLabel(plan.firstMonth)} a ${monthLabel(plan.lastMonth)}.` : ""}</p>
         <div className={styles.planMeta}>
-          {data.versions.length > 1 ? <span>Versões: {data.versions.map((item) => <Link key={item.id} href={`/financeiro?section=metas-forecasting&view=${view}&plan=${item.key}&version=${item.version}`}>v{item.version} ({statusLabels[item.status]})</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
-          {data.otherPlans.length > 1 ? <span>Planos: {data.otherPlans.map((item) => <Link key={item.key} href={`/financeiro?section=metas-forecasting&view=${view}&plan=${item.key}`}>{item.name}</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
+          {data.versions.length > 1 ? <span>Versões: {data.versions.map((item) => <Link key={item.id} href={`/financeiro/metas-forecasting?view=${view}&plan=${item.key}&version=${item.version}`}>v{item.version} ({statusLabels[item.status]})</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
+          {data.otherPlans.length > 1 ? <span>Planos: {data.otherPlans.map((item) => <Link key={item.key} href={`/financeiro/metas-forecasting?view=${view}&plan=${item.key}`}>{item.name}</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
         </div>
       </div>
       {month ? <div className={styles.pace} data-testid="growth-plan-pace">
@@ -146,7 +146,7 @@ function MetasView({ data, plan }: Readonly<{ data: ScreenData; plan: PlanData }
   const month = data.month!;
   const [year, value] = month.month.split("-");
   return <>
-    <nav aria-label="Meses do plano" className={styles.monthChips}>{plan.months.map((row) => { const [y, m] = row.month.split("-"); return <Link key={row.month} aria-current={row.month === month.month ? "page" : undefined} href={`/financeiro?section=metas-forecasting&view=metas&plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}&month=${Number(m)}&year=${y}`}>{monthLabel(row.month)}</Link>; })}</nav>
+    <nav aria-label="Meses do plano" className={styles.monthChips}>{plan.months.map((row) => { const [y, m] = row.month.split("-"); return <Link key={row.month} aria-current={row.month === month.month ? "page" : undefined} href={`/financeiro/metas-forecasting?view=metas&plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}&month=${Number(m)}&year=${y}`}>{monthLabel(row.month)}</Link>; })}</nav>
     <section aria-label={`Resumo de ${month.month}`} className={styles.cards} data-testid="growth-plan-cards">
       {month.cards.map((card) => <article className={styles.card} key={card.key}>
         <span>{card.label}</span>
