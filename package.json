@@ -113,7 +113,7 @@
     "tailwindcss": "4.3.3",
     "tsx": "4.23.13",
     "typescript": "6.0.3",
-    "vitest": "5.0.0",
+    "vitest": "5.0.5",
     "vite": "8.2.4",
     "@vitejs/plugin-react": "6.3.0",
     "@vitejs/plugin-rsc": "0.5.39",

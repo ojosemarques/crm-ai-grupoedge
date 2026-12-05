@@ -25,7 +25,7 @@ const instant = (value: string | null, timeZone: string) => value
   ? new Intl.DateTimeFormat("pt-BR", { timeZone, dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "—";
 
 type ReferenceRow = Record<string, unknown>;
-type Send = (payload: Record<string, unknown>, success: string, onSuccess?: () => void, onError?: (message: string) => void) => Promise<unknown>;
+type Send = (payload: Record<string, unknown>, success: string, onSuccess?: () => void, onError?: (message: string) => void) => Promise<boolean>;
 
 export function CommercialCompensationPanel({ rows, accounts, entries, timeZone, canPay, busy, send }: {
   rows: readonly CommercialCompensationRow[];
