@@ -11,7 +11,7 @@ import type { CrmMcpIdentity } from "@/modules/crm-mcp/application/crm-mcp-authe
 import { readCrmMcpAudit } from "@/modules/crm-mcp/application/crm-mcp-audit";
 import { assertMediaPeriod, listMetaAds, mediaLevels, readMediaFunnel, shapeAcquisitionScreen } from "@/modules/crm-mcp/application/crm-mcp-media";
 import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags, readCrmMcpTeam } from "@/modules/crm-mcp/application/crm-mcp-leads";
-import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport } from "@/modules/crm-mcp/application/crm-mcp-finance";
+import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport, readCrmMcpGrowthForecast, readCrmMcpGrowthPlan } from "@/modules/crm-mcp/application/crm-mcp-finance";
 import { authorizeMarketingFormDefinition, readCrmMcpAttribution, resolveMarketingDays } from "@/modules/crm-mcp/application/crm-mcp-marketing";
 import { crmMcpToolScopes } from "@/modules/crm-mcp/domain/crm-mcp-tool-scopes";
 import { getFinanceService } from "@/modules/finance/application/finance-service";
@@ -381,6 +381,12 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
   add("consultar_metas_financeiras", "crm:read", "Métricas, metas, atingimento e remuneração comercial da competência de Financeiro > Métricas Metas. Informe month no formato YYYY-MM.", z.object({
     month: monthSchema,
   }).strict(), ({ month }) => getFinanceService().goals(context, month));
+  add("consultar_metas_forecasting", "crm:read", "Financeiro > Metas e Forecasting: plano de crescimento publicado (premissas, metas mensais), realizado do mês com status de cada linha e totais do semestre. Exige growthplan.read. month no formato YYYY-MM.", z.object({
+    plan: z.string().trim().min(3).max(80).optional(), month: monthSchema.optional(), version: z.number().int().positive().optional(),
+  }).strict(), (input) => readCrmMcpGrowthPlan(context, input));
+  add("consultar_forecast_semestral", "crm:read", "Forecast do semestre do plano de crescimento: plano × projeção por linha, veredito (dentro do plano, atenção, fora do plano), alavancas e snapshots congelados. Exige growthplan.read.", z.object({
+    plan: z.string().trim().min(3).max(80).optional(), version: z.number().int().positive().optional(),
+  }).strict(), (input) => readCrmMcpGrowthForecast(context, input));
   add("consultar_logs_operacionais", "operations:read", "Telemetria persistida pelo CRM, paginada e sanitizada; não inclui stdout/stderr da hospedagem.", z.object({ ...rangeShape, operation: text.optional(), ...paging }).strict(), async (input) => {
     assertCrmMcpPeriod(input);
     await getAuthorizationService().assertAuthorized(context, PermissionKeys.OPERATIONS_READ, { workspaceId: context.workspaceId, resourceType: "Operations" });

@@ -162,6 +162,8 @@ pelo Git e com permissão 0600. Não cole tokens em prompts, logs ou commits.
 | `consultar_financeiro` | `report` = `dashboard`, `fluxo-caixa` ou `dre`; `accountId` opcional para caixa realizado por conta | `crm:read` |
 | `listar_financeiro` | `section` e paginação de lançamentos, entradas, despesas, cobrança, pagar/receber, cadastros, extratos, conciliação, comprovantes e comissões | `crm:read` |
 | `consultar_metas_financeiras` | Métricas, metas e remuneração comercial da competência `month` (`YYYY-MM`) | `crm:read` |
+| `consultar_metas_forecasting` | Plano de crescimento publicado: premissas, metas, realizado do mês (`month`) e status por linha; exige `growthplan.read` | `crm:read` |
+| `consultar_forecast_semestral` | Forecast do semestre: plano × projeção, veredito, alavancas e snapshots; exige `growthplan.read` | `crm:read` |
 | `consultar_logs_operacionais` | Telemetria persistida: operação, resultado, duração, correlação, período e paginação | `operations:read` |
 | `consultar_alertas_incidentes` | Alertas e incidentes persistidos, com paginação | `operations:read` |
 

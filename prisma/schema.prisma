@@ -15207,3 +15207,268 @@ model OteMeeting {
   @@index([workspaceId, sdrMemberId])
   @@map("ote_meetings")
 }
+
+// Financeiro › Metas e Forecasting: plano de crescimento versionado (MAPA).
+enum GrowthPlanStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum GrowthPlanAssumptionKind {
+  BPS
+  CENTS
+  INTEGER
+  DECIMAL_STRING
+}
+
+enum GrowthPlanRole {
+  CLOSER
+  SDR
+  CUSTOMER_SUCCESS
+  DEV
+}
+
+enum GrowthPlanLevel {
+  JUNIOR
+  PLENO
+  SENIOR
+  CURRENT
+}
+
+enum GrowthPlanCostLine {
+  adSpend
+  payroll
+  commissions
+  office
+  infra
+  ai
+  tax
+  proLabore
+  excluded
+}
+
+enum GrowthPlanEventType {
+  DRAFT_CREATED
+  DRAFT_UPDATED
+  TARGETS_RECALCULATED
+  PUBLISHED
+  NEW_VERSION
+  SUPERSEDED
+  RETIRED
+}
+
+model GrowthPlan {
+  id               String           @id @default(uuid()) @db.Uuid
+  workspaceId      String           @db.Uuid
+  key              String
+  version          Int
+  name             String
+  description      String?
+  periodStart      DateTime         @db.Timestamptz(3)
+  periodEnd        DateTime         @db.Timestamptz(3)
+  timeZone         String
+  status           GrowthPlanStatus @default(DRAFT)
+  supersedesPlanId String?          @db.Uuid
+  publishedAt      DateTime?        @db.Timestamptz(3)
+  retiredAt        DateTime?        @db.Timestamptz(3)
+  revision         Int              @default(1)
+  idempotencyKey   String
+  createdByActorId String           @db.Uuid
+  updatedByActorId String           @db.Uuid
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+
+  assumptions GrowthPlanAssumption[]
+  months      GrowthPlanMonth[]
+  headcount   GrowthPlanHeadcount[]
+  salaries    GrowthPlanSalaryTable[]
+  events      GrowthPlanEvent[]
+  snapshots   GrowthForecastSnapshot[]
+  overrides   GrowthPlanMonthActualOverride[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, key, version])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, status, periodStart, periodEnd])
+  @@map("growth_plans")
+}
+
+model GrowthPlanAssumption {
+  id          String                   @id @default(uuid()) @db.Uuid
+  workspaceId String                   @db.Uuid
+  planId      String                   @db.Uuid
+  key         String
+  valueKind   GrowthPlanAssumptionKind
+  value       String
+  note        String?
+  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                 @updatedAt @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, planId, key])
+  @@map("growth_plan_assumptions")
+}
+
+model GrowthPlanMonth {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid
+  planId            String   @db.Uuid
+  month             String
+  holidays          String[] @default([])
+  businessDays      Int
+  closers           Int
+  sdrs              Int
+  customerSuccess   Int
+  leads             Int
+  meetingsScheduled Int
+  meetingsHeld      Int
+  newContracts      Int
+  activeCustomers   Int
+  soldAcvCents      BigInt
+  upfrontCents      BigInt
+  installmentsCents BigInt
+  cashInCents       BigInt
+  adSpendCents      BigInt
+  payrollCents      BigInt
+  commissionsCents  BigInt
+  officeCents       BigInt
+  infraCents        BigInt
+  aiCents           BigInt
+  taxCents          BigInt
+  totalCostCents    BigInt
+  profitCents       BigInt
+  proLaboreCents    BigInt
+  cashEndCents      BigInt
+  mrrCents          BigInt
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, planId, month])
+  @@map("growth_plan_months")
+}
+
+model GrowthPlanHeadcount {
+  id                 String          @id @default(uuid()) @db.Uuid
+  workspaceId        String          @db.Uuid
+  planId             String          @db.Uuid
+  month              String
+  role               GrowthPlanRole
+  level              GrowthPlanLevel
+  count              Int
+  monthlySalaryCents BigInt
+  monthlyBonusCents  BigInt          @default(0)
+  startsOn           DateTime        @db.Date
+  note               String?
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, planId, month])
+  @@map("growth_plan_headcount")
+}
+
+model GrowthPlanSalaryTable {
+  id                 String          @id @default(uuid()) @db.Uuid
+  workspaceId        String          @db.Uuid
+  planId             String          @db.Uuid
+  role               GrowthPlanRole
+  level              GrowthPlanLevel
+  monthlySalaryCents BigInt
+  monthlyBonusCents  BigInt          @default(0)
+  note               String?
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, planId, role, level])
+  @@map("growth_plan_salary_table")
+}
+
+model GrowthPlanCostMapping {
+  id               String             @id @default(uuid()) @db.Uuid
+  workspaceId      String             @db.Uuid
+  categoryId       String             @db.Uuid
+  line             GrowthPlanCostLine
+  confirmedAt      DateTime?          @db.Timestamptz(3)
+  revision         Int                @default(1)
+  createdByActorId String             @db.Uuid
+  updatedByActorId String             @db.Uuid
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, categoryId])
+  @@map("growth_plan_cost_mappings")
+}
+
+model GrowthPlanEvent {
+  id             String              @id @default(uuid()) @db.Uuid
+  workspaceId    String              @db.Uuid
+  planId         String              @db.Uuid
+  sequence       Int
+  type           GrowthPlanEventType
+  reason         String
+  snapshot       Json
+  actorId        String              @db.Uuid
+  idempotencyKey String
+  occurredAt     DateTime            @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@unique([workspaceId, planId, sequence])
+  @@index([workspaceId, planId, occurredAt])
+  @@map("growth_plan_events")
+}
+
+model GrowthPlanMonthActualOverride {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  planId         String   @db.Uuid
+  month          String
+  metric         String
+  value          Int?
+  reason         String
+  actorId        String   @db.Uuid
+  idempotencyKey String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, planId, month, metric, createdAt])
+  @@map("growth_plan_month_actual_overrides")
+}
+
+model GrowthForecastSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  planId         String   @db.Uuid
+  asOf           DateTime @db.Timestamptz(3)
+  asOfDate       String
+  method         String
+  trigger        String
+  note           String?
+  payload        Json
+  inputsHash     String
+  actorId        String   @db.Uuid
+  idempotencyKey String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  plan GrowthPlan @relation(fields: [workspaceId, planId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, planId, asOf])
+  @@map("growth_forecast_snapshots")
+}

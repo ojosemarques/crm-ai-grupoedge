@@ -25,6 +25,7 @@ import { createMarketingFormPartialLeadWorker } from "@/modules/marketing-forms/
 import { getLeadIntakeService } from "@/modules/leads/application/lead-intake-service";
 import { getMetaNativeService } from "@/modules/acquisition-api/application/meta-native-service";
 import { getLeadAdAttributionService } from "@/modules/marketing/application/lead-ad-attribution-service";
+import { getGrowthPlanService } from "@/modules/growth-plan/application/growth-plan-service";
 import type { ApplicationConfig } from "@/shared/core/config/application-config";
 import { getDatabaseClient } from "@/shared/core/database/client";
 
@@ -88,6 +89,8 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
         { key: "automations", processNext: automationWorker.processNext },
         { key: "meta-native-feedback", processNext: getMetaNativeFeedbackWorker().processNext },
         { key: "marketing-audit", processNext: getMediaPerformanceService().processDailyReconciliation },
+        // Snapshot automático do forecast no 1º dia útil de cada mês (idempotente por plano e mês).
+        { key: "growth-forecast-snapshot", processNext: getGrowthPlanService().processMonthlySnapshot },
       ],
     }),
   });

@@ -1,5 +1,6 @@
 import type { AuthenticatedContext } from "@/modules/auth/application/authenticated-context";
 import { getFinanceService } from "@/modules/finance/application/finance-service";
+import { getGrowthPlanService } from "@/modules/growth-plan/application/growth-plan-service";
 import type { CompensationFilters } from "@/modules/finance/domain/finance-contracts";
 import { getAuthorizationService } from "@/modules/users/permissions/authorization-service";
 import { PermissionKeys } from "@/modules/users/permissions/permission-keys";
@@ -72,4 +73,33 @@ export async function readCrmMcpFinanceList(
     section, period: screen.period, timeZone: screen.timeZone, page, pageSize,
     total: rows.length, hasMore: start + pageSize < rows.length, items: rows.slice(start, start + pageSize),
   };
+}
+
+const bigintSafe = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item)) as T;
+
+/** Metas do plano de crescimento: premissas, metas, realizado do mês e status de cada linha (somente leitura). */
+export async function readCrmMcpGrowthPlan(context: AuthenticatedContext, query: { plan?: string | undefined; month?: string | undefined; version?: number | undefined }) {
+  const screen = await getGrowthPlanService().screen(context, query);
+  if (!screen.plan) return { plan: null, message: "Nenhum plano de crescimento publicado." };
+  const { plan, month, semester, methods } = screen as Extract<typeof screen, { semester: unknown }>;
+  return bigintSafe({
+    plan: { key: plan.key, version: plan.version, name: plan.name, status: plan.status, firstMonth: plan.firstMonth, lastMonth: plan.lastMonth, assumptions: plan.assumptions.map(({ key, label, value, valueKind }) => ({ key, label, value, valueKind })) },
+    month: month ? { month: month.month, phase: month.phase, businessDays: month.businessDays, elapsedBusinessDays: month.elapsedBusinessDays, lines: month.lines.map(({ key, label, format, target, actual, attainment }) => ({ key, label, format, target, actual: actual ? { state: actual.state, value: actual.value, manual: actual.manual ?? false } : null, attainmentBps: attainment?.attainmentBps ?? null, tone: attainment?.tone ?? null })) } : null,
+    semester: semester ? { months: semester.months, rows: semester.rows.map(({ key, label, format, total }) => ({ key, label, format, total })) } : null,
+    methods,
+  });
+}
+
+/** Forecast do semestre: plano × realizado × projeção, veredito e alavancas (somente leitura). */
+export async function readCrmMcpGrowthForecast(context: AuthenticatedContext, query: { plan?: string | undefined; version?: number | undefined }) {
+  const result = await getGrowthPlanService().forecast(context, query);
+  if (!result.plan || !result.forecast) return { plan: null, message: "Nenhum plano de crescimento publicado." };
+  const { forecast } = result;
+  return bigintSafe({
+    plan: { key: result.plan.key, version: result.plan.version, name: result.plan.name },
+    verdict: forecast.verdict, verdictLabel: forecast.verdictLabel, deciders: forecast.deciders,
+    lines: forecast.lines.map(({ key, label, format, plan, projected, semester }) => ({ key, label, format, plan, projected, semester })),
+    levers: forecast.levers, realRates: forecast.realRates, rateMonths: forecast.rateMonths, realClosers: forecast.realClosers, receivablesSource: forecast.receivablesSource,
+    snapshots: result.snapshots.map(({ id, asOfDate, trigger, verdict, deciders }) => ({ id, asOfDate, trigger, verdict, deciders })),
+  });
 }
