@@ -222,22 +222,26 @@ export function createGrowthPlanService(options: Options) {
     const assumptions = parseAssumptions(planAssumptionRows(plan));
     const loader = createGrowthPlanActualsLoader(options);
     const current = today.slice(0, 7);
-    const rateMonths = [previousMonth(current), previousMonth(previousMonth(current))];
+    // Nada anterior ao 1º mês do plano entra no forecast: antes disso a projeção é o próprio plano.
+    const startMonth = months[0]!.month;
+    const started = current >= startMonth;
+    const rateMonths = [previousMonth(current), previousMonth(previousMonth(current))].filter((month) => month >= startMonth);
     const [planActuals, rateActuals, receivables] = await Promise.all([
       Promise.all(months.map((row) => loader.month(context, row.month, timeZone, plan.id))),
       Promise.all(rateMonths.map((month) => loader.month(context, month, timeZone, plan.id))),
-      loader.receivablesBase(context, timeZone, plan.periodStart, months.map((row) => row.month)),
+      started ? loader.receivablesBase(context, timeZone, plan.periodStart, months.map((row) => row.month)) : Promise.resolve(null),
     ]);
-    const sum = (key: string) => { const items = rateActuals.map((item) => item.values[key]); return items.every(hasValue) ? items.reduce((total, item) => total + item!.value!, 0) : null; };
+    const sum = (key: string) => { const items = rateActuals.map((item) => item.values[key]); return items.length > 0 && items.every(hasValue) ? items.reduce((total, item) => total + item!.value!, 0) : null; };
     const rate = (numerator: string, denominator: string, scale = 10_000) => { const top = sum(numerator); const bottom = sum(denominator); return top !== null && bottom !== null && bottom > 0 && top > 0 ? Math.round(top / bottom * scale) : undefined; };
     const realRates: RealRates = Object.fromEntries(Object.entries({
       leadToScheduledBps: rate("meetingsScheduled", "leads"), scheduledToHeldBps: rate("meetingsHeld", "meetingsScheduled"), heldToContractBps: rate("newContracts", "meetingsHeld"),
       costPerLeadCents: rate("mediaSpendCents", "leads", 1), upfrontShareBps: rate("upfrontCents", "soldAcvCents"),
     }).filter(([, value]) => value !== undefined)) as RealRates;
-    const teamMonth = months.find((row) => row.month === current) ? current : current < months[0]!.month ? previousMonth(months[0]!.month) : null;
-    const teamValue = teamMonth ? (await loader.month(context, teamMonth < months[0]!.month ? current : teamMonth, timeZone, plan.id)).values.closers : undefined;
+    const teamMonth = months.some((row) => row.month === current) ? current : null;
+    const teamValue = teamMonth ? (await loader.month(context, teamMonth, timeZone, plan.id)).values.closers : undefined;
+    const actualMonths = new Set(months.filter((row) => row.month <= current).map((row) => row.month));
     const elapsed = Object.fromEntries(months.map((row) => [row.month, elapsedBusinessDays(row.month, row.holidays, today, row.businessDays)]));
-    const actuals: Record<string, MonthActuals> = Object.fromEntries(planActuals.map((item) => [item.month, item.values]));
+    const actuals: Record<string, MonthActuals> = Object.fromEntries(planActuals.filter((item) => actualMonths.has(item.month)).map((item) => [item.month, item.values]));
     const headcount = planHeadcountRows(plan);
     const input = {
       plan: months, assumptions, headcount, salaryTable: planSalaryRows(plan), today, elapsedBusinessDays: elapsed, actuals, realRates,
@@ -246,7 +250,7 @@ export function createGrowthPlanService(options: Options) {
     };
     const forecast = buildForecast(input);
     const hash = inputsHash({ planId: plan.id, revision: plan.revision, today, actuals: planActuals.map((item) => [item.month, Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, value.value]))]), realRates, realClosers: input.realClosers, receivables });
-    return { forecast, input, hash, rateMonths, rateSources: rateActuals.map((item) => ({ month: item.month, links: item.links })), receivablesSource: receivables ? "CRM" as const : "PLAN" as const };
+    return { forecast, input, hash, rateMonths, rateSources: rateActuals.map((item) => ({ month: item.month, links: item.links })), receivablesSource: receivables ? "CRM" as const : "PLAN" as const, startMonth, started };
   }
 
   function snapshotSummary(payload: Prisma.JsonValue) {
@@ -262,7 +266,7 @@ export function createGrowthPlanService(options: Options) {
     const snapshots = await options.database.growthForecastSnapshot.findMany({ where: { workspaceId: context.workspaceId, planId: base.plan.id }, orderBy: { asOf: "desc" }, take: 36, select: { id: true, asOf: true, asOfDate: true, method: true, trigger: true, note: true, inputsHash: true, payload: true } });
     return {
       ...base, generatedAt: options.now().toISOString(), plan: summary, inputsHash: data.hash,
-      forecast: { ...data.forecast, verdictLabel: semesterVerdictLabels[data.forecast.verdict], realRates: data.input.realRates, rateMonths: data.rateMonths, rateSources: data.rateSources, realClosers: data.input.realClosers, receivablesSource: data.receivablesSource },
+      forecast: { ...data.forecast, verdictLabel: semesterVerdictLabels[data.forecast.verdict], realRates: data.input.realRates, rateMonths: data.rateMonths, rateSources: data.rateSources, realClosers: data.input.realClosers, receivablesSource: data.receivablesSource, startMonth: data.startMonth, started: data.started },
       snapshots: snapshots.map((item) => ({ id: item.id, asOf: item.asOf.toISOString(), asOfDate: item.asOfDate, method: item.method, trigger: item.trigger, note: item.note, inputsHash: item.inputsHash, ...snapshotSummary(item.payload) })),
     };
   }
@@ -457,8 +461,9 @@ export function createGrowthPlanService(options: Options) {
       const today = workspaceDateAt(now, plan.timeZone);
       const month = today.slice(0, 7);
       const row = plan.months.find((item) => item.month === month);
-      const holidays = row?.holidays ?? [];
-      if (elapsedBusinessDays(month, holidays, today) < 1) continue;
+      // Só congela snapshots nos meses do plano: antes do 1º mês não há o que comparar.
+      if (!row) continue;
+      if (elapsedBusinessDays(month, row.holidays, today) < 1) continue;
       const idempotencyKey = `${plan.id}:auto:${month}`;
       if (await options.database.growthForecastSnapshot.findUnique({ where: { workspaceId_idempotencyKey: { workspaceId: plan.workspaceId, idempotencyKey } }, select: { id: true } })) continue;
       const actor = await options.database.actor.findFirst({ where: { workspaceId: plan.workspaceId, type: "SYSTEM" }, orderBy: { createdAt: "asc" }, select: { id: true } });

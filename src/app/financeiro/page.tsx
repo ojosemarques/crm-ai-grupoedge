@@ -1,8 +1,4 @@
 import { CommercialGoals } from "@/components/finance/commercial-goals";
-import { GrowthPlanPanel } from "@/app/financeiro/growth-plan-panel";
-import { getGrowthPlanService } from "@/modules/growth-plan/application/growth-plan-service";
-import { getAuthorizationService } from "@/modules/users/permissions/authorization-service";
-import { PermissionKeys } from "@/modules/users/permissions/permission-keys";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -15,16 +11,18 @@ import { addLocalDays, workspaceDateAt, workspaceDayRange } from "@/shared/core/
 
 export const dynamic = "force-dynamic";
 
-const sections = new Set<FinanceSection>(["dashboard", "lancamentos", "entradas", "despesas", "fluxo-caixa", "dre", "contas", "pagar-receber", "conciliacao", "recorrencias", "centros-custo", "comprovantes", "comissoes", "metricas-metas", "metas-forecasting", "categorias"]);
+const sections = new Set<FinanceSection>(["dashboard", "lancamentos", "entradas", "despesas", "fluxo-caixa", "dre", "contas", "pagar-receber", "conciliacao", "recorrencias", "centros-custo", "comprovantes", "comissoes", "metricas-metas", "categorias"]);
 
 function integer(value: string | undefined, fallback: number, min: number, max: number) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
 }
 
-export default async function FinancePage({ searchParams }: Readonly<{ searchParams: Promise<{ section?: string; month?: string; year?: string; from?: string; to?: string; account?: string; view?: string; plan?: string; version?: string }> }>) {
+export default async function FinancePage({ searchParams }: Readonly<{ searchParams: Promise<{ view?: string; section?: string; month?: string; year?: string; from?: string; to?: string; account?: string }> }>) {
   const context = await requirePageAuthentication();
   const query = await searchParams;
+  // Metas e Forecasting viraram telas próprias, fora do Financeiro.
+  if (query.section === "metas-forecasting") redirect(query.view === "forecasting" ? "/financeiro/forecasting" : "/financeiro/metas");
   const now = new Date();
   const workspace = await getDatabaseClient().workspace.findUniqueOrThrow({ where: { id: context.workspaceId }, select: { timeZone: true } });
   const today = workspaceDateAt(now, workspace.timeZone);
@@ -46,24 +44,6 @@ export default async function FinancePage({ searchParams }: Readonly<{ searchPar
   let cashFlowFilters: CashFlowFilters | null = null;
   let screen: Awaited<ReturnType<ReturnType<typeof getFinanceService>["screen"]>>;
   let goals: Awaited<ReturnType<ReturnType<typeof getFinanceService>["goals"]>> | null = null;
-  const growthAccess = (await getAuthorizationService().authorize(context, PermissionKeys.GROWTH_PLAN_READ, { workspaceId: context.workspaceId, resourceType: "GrowthPlan" })).allowed;
-  const growthView = query.view === "forecasting" ? "forecasting" as const : "metas" as const;
-  let growthPlan: Awaited<ReturnType<ReturnType<typeof getGrowthPlanService>["screen"]>> | Awaited<ReturnType<ReturnType<typeof getGrowthPlanService>["forecast"]>> | null = null;
-  let financeAccess = true;
-  if (section === "metas-forecasting") {
-    if (!growthAccess) redirect("/acesso-negado");
-    const growthQuery = { ...(query.plan ? { plan: query.plan } : {}), ...(query.version ? { version: query.version } : {}) };
-    try {
-      growthPlan = growthView === "forecasting"
-        ? await getGrowthPlanService().forecast(context, growthQuery)
-        : await getGrowthPlanService().screen(context, { ...growthQuery, ...(query.month && query.year ? { month: `${year}-${String(month).padStart(2, "0")}` } : {}) });
-    } catch (error) {
-      if (error instanceof AccessDeniedError) redirect("/acesso-negado");
-      throw error;
-    }
-    const selected = "month" in growthPlan && growthPlan.month ? growthPlan.month.month : null;
-    if (selected) [year, month] = selected.split("-").map(Number) as [number, number];
-  }
   try {
     const finance = getFinanceService();
     if (section === "fluxo-caixa") {
@@ -93,13 +73,7 @@ export default async function FinancePage({ searchParams }: Readonly<{ searchPar
       : section === "dashboard" ? { section, dashboard: true }
       : section === "lancamentos" ? { section, entries: true }
       : { section };
-    try {
-      screen = await finance.screen(context, { from, to }, view);
-    } catch (error) {
-      if (!(error instanceof AccessDeniedError) || section !== "metas-forecasting") throw error;
-      financeAccess = false;
-      screen = Object.freeze({ timeZone: workspace.timeZone, generatedAt: now.toISOString(), permissions: {} }) as unknown as typeof screen;
-    }
+    screen = await finance.screen(context, { from, to }, view);
     if (section === "metricas-metas") goals = await finance.goals(context, `${year}-${String(month).padStart(2, "0")}`);
   } catch (error) {
     if (error instanceof AccessDeniedError) redirect("/acesso-negado");
@@ -107,8 +81,6 @@ export default async function FinancePage({ searchParams }: Readonly<{ searchPar
   }
   const goalTimeZone = goals?.timeZone ?? workspace.timeZone;
   return <main className="page-canvas page-canvas-wide"><FinanceWorkspace initialScreen={screen as FinanceScreenView} month={month} section={section} year={year} cashFlowFilters={cashFlowFilters}
-    growthAccess={growthAccess} financeAccess={financeAccess} growthView={growthView}
-    growthPlan={growthPlan && <GrowthPlanPanel data={JSON.parse(JSON.stringify(growthPlan, (_key, item) => typeof item === "bigint" ? item.toString() : item))} view={growthView} />}
     goals={goals && <section aria-labelledby="finance-goals-title">
       <h2 id="finance-goals-title">Métricas Metas</h2>
       {goals.people.length ? goals.people.map((person) => <CommercialGoals key={person.memberId} person={person} timeZone={goalTimeZone} />)

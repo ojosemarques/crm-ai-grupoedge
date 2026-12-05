@@ -4,12 +4,12 @@ import { IntentLink as Link } from "@/components/navigation/intent-link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
-import { AnalyticsChart } from "@/app/aquisicao/analytics-chart";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { getGrowthPlanService } from "@/modules/growth-plan/application/growth-plan-service";
 import { badgeTone, dateLabel, formatMetric, formatValue, money, monthLabel, percent, toneLabel, unitMoney, type MetricView } from "./growth-plan-format";
+import { GroupedBars, HorizontalCompare, LineChart, StackedBars, Swatch, Track } from "./growth-plan-charts";
 import financeStyles from "./finance-workspace.module.css";
 import styles from "./growth-plan-panel.module.css";
 
@@ -61,11 +61,11 @@ function useCommand() {
 
 export function GrowthPlanPanel({ data, view }: Readonly<{ data: AnyScreen | AnyForecast; view: "metas" | "forecasting" }>) {
   const plan = data.plan;
-  const query = plan ? `&plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}` : "";
+  const query = plan ? `?plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}` : "";
   return <div className={styles.root} data-testid="growth-plan-panel">
     <nav aria-label="Metas e Forecasting" className={styles.subtabs}>
-      <Link aria-current={view === "metas" ? "page" : undefined} href={`/financeiro/metas-forecasting?view=metas${query}`}>Metas</Link>
-      <Link aria-current={view === "forecasting" ? "page" : undefined} href={`/financeiro/metas-forecasting?view=forecasting${query}`}>Forecasting</Link>
+      <Link aria-current={view === "metas" ? "page" : undefined} href={`/financeiro/metas${query}`}>Metas</Link>
+      <Link aria-current={view === "forecasting" ? "page" : undefined} href={`/financeiro/forecasting${query}`}>Forecasting</Link>
     </nav>
     {!plan ? <NoPlan canManage={data.permissions.manage} /> : <>
       <PlanHeader data={data} plan={plan} view={view} />
@@ -102,8 +102,8 @@ function PlanHeader({ data, plan, view }: Readonly<{ data: AnyScreen | AnyForeca
         <h2 data-testid="growth-plan-title">{plan.name} · v{plan.version} · {statusLabels[plan.status]}{plan.publishedDate ? ` em ${dateLabel(plan.publishedDate)}` : ""}</h2>
         <p>{plan.description ?? ""} {plan.firstMonth && plan.lastMonth ? `Período: ${monthLabel(plan.firstMonth)} a ${monthLabel(plan.lastMonth)}.` : ""}</p>
         <div className={styles.planMeta}>
-          {data.versions.length > 1 ? <span>Versões: {data.versions.map((item) => <Link key={item.id} href={`/financeiro/metas-forecasting?view=${view}&plan=${item.key}&version=${item.version}`}>v{item.version} ({statusLabels[item.status]})</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
-          {data.otherPlans.length > 1 ? <span>Planos: {data.otherPlans.map((item) => <Link key={item.key} href={`/financeiro/metas-forecasting?view=${view}&plan=${item.key}`}>{item.name}</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
+          {data.versions.length > 1 ? <span>Versões: {data.versions.map((item) => <Link key={item.id} href={`/financeiro/${view}?plan=${item.key}&version=${item.version}`}>v{item.version} ({statusLabels[item.status]})</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
+          {data.otherPlans.length > 1 ? <span>Planos: {data.otherPlans.map((item) => <Link key={item.key} href={`/financeiro/${view}?plan=${item.key}`}>{item.name}</Link>).reduce<ReactNode[]>((all, item, index) => index ? [...all, " · ", item] : [item], [])}</span> : null}
         </div>
       </div>
       {month ? <div className={styles.pace} data-testid="growth-plan-pace">
@@ -131,10 +131,10 @@ function Headcount({ plan }: Readonly<{ plan: PlanData }>) {
   const roles: Record<string, string> = { CLOSER: "Vendedor", SDR: "Pré-vendas", CUSTOMER_SUCCESS: "Atendimento", DEV: "Dev" };
   const levels: Record<string, string> = { JUNIOR: "Júnior", PLENO: "Pleno", SENIOR: "Sênior", CURRENT: "Time atual" };
   return <div className={styles.grid2}>
-    <div className={financeStyles.tableWrap}><table style={{ minWidth: 0 }}><caption className={styles.muted}>Tabela de salários</caption><thead><tr><th>Cargo</th><th>Nível</th><th className={financeStyles.number}>Salário</th><th className={financeStyles.number}>Bônus</th></tr></thead><tbody>
+    <div className={financeStyles.tableWrap}><table className={styles.compactTable}><caption className={styles.muted}>Tabela de salários</caption><thead><tr><th>Cargo</th><th>Nível</th><th className={financeStyles.number}>Salário</th><th className={financeStyles.number}>Bônus</th></tr></thead><tbody>
       {plan.salaryTable.map((row) => <tr key={`${row.role}-${row.level}`}><td>{roles[row.role]}</td><td>{levels[row.level]}</td><td className={financeStyles.number}>{money(row.monthlySalaryCents)}</td><td className={financeStyles.number}>{row.monthlyBonusCents ? money(row.monthlyBonusCents) : "—"}</td></tr>)}
     </tbody></table></div>
-    <div className={financeStyles.tableWrap}><table style={{ minWidth: 0 }}><caption className={styles.muted}>Time planejado ({plan.firstMonth ? monthLabel(plan.firstMonth) : ""})</caption><thead><tr><th>Cargo</th><th>Qtd.</th><th>Início</th><th>Observação</th></tr></thead><tbody>
+    <div className={financeStyles.tableWrap}><table className={styles.compactTable}><caption className={styles.muted}>Time planejado ({plan.firstMonth ? monthLabel(plan.firstMonth) : ""})</caption><thead><tr><th>Cargo</th><th>Qtd.</th><th>Início</th><th>Observação</th></tr></thead><tbody>
       {plan.headcount.filter((row) => row.month === plan.lastMonth).map((row, index) => <tr key={index}><td>{roles[row.role]} · {levels[row.level]}</td><td>{row.count}</td><td>{dateLabel(row.startsOn)}</td><td>{row.note ?? "—"}</td></tr>)}
     </tbody></table></div>
   </div>;
@@ -146,7 +146,7 @@ function MetasView({ data, plan }: Readonly<{ data: ScreenData; plan: PlanData }
   const month = data.month!;
   const [year, value] = month.month.split("-");
   return <>
-    <nav aria-label="Meses do plano" className={styles.monthChips}>{plan.months.map((row) => { const [y, m] = row.month.split("-"); return <Link key={row.month} aria-current={row.month === month.month ? "page" : undefined} href={`/financeiro/metas-forecasting?view=metas&plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}&month=${Number(m)}&year=${y}`}>{monthLabel(row.month)}</Link>; })}</nav>
+    <nav aria-label="Meses do plano" className={styles.monthChips}>{plan.months.map((row) => { const [y, m] = row.month.split("-"); return <Link key={row.month} aria-current={row.month === month.month ? "page" : undefined} href={`/financeiro/metas?plan=${plan.key}${plan.status !== "PUBLISHED" ? `&version=${plan.version}` : ""}&month=${Number(m)}&year=${y}`}>{monthLabel(row.month)}</Link>; })}</nav>
     <section aria-label={`Resumo de ${month.month}`} className={styles.cards} data-testid="growth-plan-cards">
       {month.cards.map((card) => <article className={styles.card} key={card.key}>
         <span>{card.label}</span>
@@ -167,7 +167,7 @@ function MetasView({ data, plan }: Readonly<{ data: ScreenData; plan: PlanData }
     <p className={financeStyles.info}>Período {dateLabel(`${year}-${value}-01`)}: cada número realizado abre a tela de origem já filtrada. {data.methods.acquisition}</p>
     <PlanAdmin data={data} plan={plan} />
     {data.permissions.mapping ? <CostMapping data={data} /> : null}
-    {data.events.length ? <Panel title="Histórico do plano" description="Eventos append-only (criação, revisão, publicação, nova versão e retirada)."><ul className={styles.legend} style={{ display: "grid" }}>{data.events.map((event) => <li key={event.sequence}>#{event.sequence} · {event.type} · {dateLabel(event.occurredAt)} · {event.reason}</li>)}</ul></Panel> : null}
+    {data.events.length ? <Panel title="Histórico do plano" description="Eventos append-only (criação, revisão, publicação, nova versão e retirada)."><ul className={`${styles.legend} ${styles.stack}`}>{data.events.map((event) => <li key={event.sequence}>#{event.sequence} · {event.type} · {dateLabel(event.occurredAt)} · {event.reason}</li>)}</ul></Panel> : null}
   </>;
 }
 
@@ -177,13 +177,13 @@ function Funnel({ month }: Readonly<{ month: MonthData }>) {
   const max = Math.max(1, ...month.funnel.flatMap((row) => [row.target, row.actual?.value ?? 0]));
   const future = month.phase === "FUTURE";
   return <Panel title="Funil do mês" description={`Leads, agendados, realizados e contratos com a mesma contagem de Trabalho › Anúncios. Em cinza, Marketing › Aquisição (coorte).`}
-    action={<span className={styles.legend}><span><i style={{ background: "var(--gp-plan)" }} />Meta</span><span><i style={{ background: "var(--gp-actual)" }} />Realizado</span></span>}>
+    action={<span className={styles.legend}><span><Swatch color="var(--gp-plan)" />Meta</span><span><Swatch color="var(--gp-actual)" />Realizado</span></span>}>
     <div className={styles.funnelBars} data-testid="growth-plan-funnel">
       {month.funnel.map((row) => <div className={styles.funnelBar} key={row.key}>
         <strong>{row.label}</strong>
         <div>
-          <div className={styles.barTrack} title={`Meta ${formatValue("COUNT", row.target)}`}><div className={styles.barPlan} style={{ width: `${row.target / max * 100}%` }} /></div>
-          <div className={styles.barTrack} title={future ? "Mês futuro" : `Realizado ${formatMetric("COUNT", row.actual)}`}><div className={styles.barActual} style={{ width: `${Math.min(100, (row.actual?.value ?? 0) / max * 100)}%` }} /></div>
+          <span title={`Meta ${formatValue("COUNT", row.target)}`}><Track color="var(--gp-plan)" percent={row.target / max * 100} /></span>
+          <span title={future ? "Mês futuro" : `Realizado ${formatMetric("COUNT", row.actual)}`}><Track color="var(--gp-actual)" percent={(row.actual?.value ?? 0) / max * 100} /></span>
         </div>
         <span>{formatValue("COUNT", row.target)} meta · {future ? "—" : formatMetric("COUNT", row.actual)} real</span>
       </div>)}
@@ -202,7 +202,7 @@ function Funnel({ month }: Readonly<{ month: MonthData }>) {
         <td className={financeStyles.number}>{future || !row.actualUnit ? "—" : <span className={styles.tone} data-tone={row.unitAttainment?.tone}><Metric metric={row.actualUnit} format="UNIT_CENTS" /></span>}</td>
       </tr>)}</tbody>
     </table></div>
-    {!future ? <p className={styles.muted} style={{ fontSize: 10, marginTop: 10 }}>Gasto de mídia do mês: <Metric metric={month.mediaSpend} format="CENTS" />. Custos por etapa usam o gasto dividido pela quantidade da etapa.</p> : null}
+    {!future ? <p className={`${styles.muted} ${styles.note}`}>Gasto de mídia do mês: <Metric metric={month.mediaSpend} format="CENTS" />. Custos por etapa usam o gasto dividido pela quantidade da etapa.</p> : null}
   </Panel>;
 }
 
@@ -312,7 +312,7 @@ function PlanAdmin({ data, plan }: Readonly<{ data: ScreenData; plan: PlanData }
           <div className={financeStyles.tableWrap}><table><thead><tr><th>Linha</th>{plan.months.map((row) => <th key={row.month}>{monthLabel(row.month)}</th>)}</tr></thead><tbody>
             {editableMonthKeys.map((field) => <tr key={field}><td>{field}{field.endsWith("Cents") ? <small>R$</small> : null}</td>{plan.months.map((row) => <td key={row.month}><input className={styles.tableInput} name={`${row.month}:${field}`} defaultValue={field.endsWith("Cents") ? (row[field] / 100).toFixed(2).replace(".", ",") : String(row[field])} inputMode="decimal" /></td>)}</tr>)}
           </tbody></table></div>
-          <div className={styles.actions} style={{ marginTop: 12 }}><Button disabled={busy} type="submit">Salvar metas</Button></div>
+          <div className={`${styles.actions} ${styles.spaced}`}><Button disabled={busy} type="submit">Salvar metas</Button></div>
         </form>
       </details>
     </> : null}
@@ -362,11 +362,12 @@ function ForecastView({ data, plan }: Readonly<{ data: ForecastData; plan: PlanD
       <strong>{forecast.verdictLabel}</strong>
       {forecast.deciders.map((item) => { const line = forecast.lines.find((entry) => entry.key === item.key)!; return <div key={item.key}><span className={styles.muted}>{item.label}{item.key === "cashEndCents" ? " (fim do semestre)" : " (semestre)"}</span><strong>{formatValue(line.format, item.projected)} projetado</strong><small>plano {formatValue(line.format, item.plan)} · {item.attainmentBps === null ? "—" : percent(item.attainmentBps)}</small></div>; })}
     </section>
-    <p className={financeStyles.info}>Projeção: meses fechados = realizado; mês corrente = realizado ÷ dias úteis decorridos × dias úteis do mês; meses futuros = motor do plano com as taxas reais de {forecast.rateMonths.map(monthLabel).join(" e ")} ({Object.keys(forecast.realRates).length ? "taxas sem base mantêm a premissa" : "sem base real: mantém as premissas"}) e {forecast.realClosers ? `${forecast.realClosers.count} vendedores realizados` : "o time planejado"} mais as contratações planejadas. Parcelas da base: {forecast.receivablesSource === "CRM" ? "A Pagar / Receber do CRM" : "valores do plano"}.</p>
+    {!forecast.started ? <p className={financeStyles.info} data-testid="growth-plan-not-started">O plano começa em <strong>{monthLabel(forecast.startMonth)}</strong>. Até lá a projeção é o próprio plano: realizado, taxas reais, time realizado e parcelas do CRM só entram a partir de {monthLabel(forecast.startMonth)}.</p>
+      : <p className={financeStyles.info}>Projeção: meses fechados = realizado; mês corrente = realizado ÷ dias úteis decorridos × dias úteis do mês; meses futuros = motor do plano com {forecast.rateMonths.length ? `as taxas reais de ${forecast.rateMonths.map(monthLabel).join(" e ")} (taxas sem base mantêm a premissa)` : "as premissas do plano (ainda não há mês fechado dentro do plano)"} e {forecast.realClosers ? `${forecast.realClosers.count} vendedores realizados` : "o time planejado"} mais as contratações planejadas. Parcelas da base: {forecast.receivablesSource === "CRM" ? "A Pagar / Receber do CRM" : "valores do plano"}.</p>}
     <div className={styles.grid2}>
-      <Panel title="Caixa no fim de cada mês" description="Plano × projeção"><AnalyticsChart label="Caixa no fim do mês: plano e projeção" formatValue={(value) => money(value * 100)} series={[{ key: "plan", label: "Plano", color: "var(--gp-plan)" }, { key: "projection", label: "Projeção", color: "var(--gp-projection)" }]} points={months.map((month, index) => ({ label: monthLabel(month), values: { plan: lineOf(forecast, "cashEndCents").plan[index]! / 100, projection: lineOf(forecast, "cashEndCents").projected[index]! / 100 } }))} /></Panel>
-      <Panel title="Contratos novos por mês" description="Plano × realizado × projeção"><GroupedBars months={months} series={[{ label: "Plano", color: "var(--gp-plan)", values: lineOf(forecast, "newContracts").plan }, { label: "Realizado", color: "var(--gp-actual)", values: lineOf(forecast, "newContracts").actual.map((item) => item?.value ?? null) }, { label: "Projeção", color: "var(--gp-projection)", values: lineOf(forecast, "newContracts").projected }]} format={(value) => formatValue("COUNT", value)} /></Panel>
-      <Panel title="Custos por linha, por mês" description="Projeção empilhada"><StackedBars months={months} series={(["adSpendCents", "payrollCents", "commissionsCents", "officeCents", "infraCents", "aiCents", "taxCents"] as const).map((key, index) => ({ label: lineOf(forecast, key).label, color: ["var(--gp-plan)", "var(--gp-actual)", "var(--gp-projection)", "var(--gp-s4)", "var(--gp-s5)", "var(--gp-s6)", "var(--gp-s7)"][index]!, values: lineOf(forecast, key).projected }))} /></Panel>
+      <Panel title="Caixa no fim de cada mês" description="Plano × projeção"><LineChart label="Caixa no fim do mês: plano e projeção" months={months} format={money} series={[{ key: "plan", label: "Plano", color: "var(--gp-plan)", values: lineOf(forecast, "cashEndCents").plan }, { key: "projection", label: "Projeção", color: "var(--gp-projection)", values: lineOf(forecast, "cashEndCents").projected }]} /></Panel>
+      <Panel title="Contratos novos por mês" description="Plano × realizado × projeção"><GroupedBars label="Contratos novos por mês" months={months} format={(value) => formatValue("COUNT", value)} series={[{ key: "plan", label: "Plano", color: "var(--gp-plan)", values: lineOf(forecast, "newContracts").plan }, { key: "actual", label: "Realizado", color: "var(--gp-actual)", values: lineOf(forecast, "newContracts").actual.map((item) => item?.value ?? null) }, { key: "projection", label: "Projeção", color: "var(--gp-projection)", values: lineOf(forecast, "newContracts").projected }]} /></Panel>
+      <Panel title="Custos por linha, por mês" description="Projeção empilhada"><StackedBars label="Custos projetados por linha e mês" months={months} format={money} series={(["adSpendCents", "payrollCents", "commissionsCents", "officeCents", "infraCents", "aiCents", "taxCents"] as const).map((key, index) => ({ key, label: lineOf(forecast, key).label, color: ["var(--gp-plan)", "var(--gp-actual)", "var(--gp-projection)", "var(--gp-s4)", "var(--gp-s5)", "var(--gp-s6)", "var(--gp-s7)"][index]!, values: lineOf(forecast, key).projected }))} /></Panel>
       <Panel title="Funil semestral" description="Plano × projeção"><FunnelCompare forecast={forecast} /></Panel>
     </div>
     <ForecastTable forecast={forecast} months={months} />
@@ -377,46 +378,10 @@ function ForecastView({ data, plan }: Readonly<{ data: ForecastData; plan: PlanD
 
 function lineOf(forecast: ForecastBody, key: string) { return forecast.lines.find((line) => line.key === key)!; }
 
-type BarSeries = { label: string; color: string; values: readonly (number | null)[] };
-
-function Legend({ series }: Readonly<{ series: readonly { label: string; color: string }[] }>) {
-  return <div className={styles.legend}>{series.map((item) => <span key={item.label}><i style={{ background: item.color }} />{item.label}</span>)}</div>;
-}
-
-function GroupedBars({ months, series, format }: Readonly<{ months: readonly string[]; series: readonly BarSeries[]; format: (value: number) => string }>) {
-  const max = Math.max(1, ...series.flatMap((item) => item.values.map((value) => value ?? 0)));
-  const width = 720, height = 240, top = 16, bottom = 214, left = 44, slot = (width - left) / months.length, bar = Math.min(18, (slot - 16) / series.length - 2);
-  return <><Legend series={series} /><svg className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Contratos novos por mês">
-    {[0, 0.5, 1].map((step) => <g key={step}><line x1={left} x2={width} y1={bottom - (bottom - top) * step} y2={bottom - (bottom - top) * step} strokeDasharray="3 5" /><text x={left - 6} y={bottom - (bottom - top) * step + 4} textAnchor="end">{format(max * step)}</text></g>)}
-    {months.map((month, index) => <g key={month}>
-      {series.map((item, position) => { const value = item.values[index]; if (value === null || value === undefined) return null; const h = value / max * (bottom - top); const x = left + index * slot + (slot - series.length * (bar + 2)) / 2 + position * (bar + 2); return <rect key={item.label} data-hover x={x} y={bottom - h} width={bar} height={Math.max(h, 0)} rx={3} fill={item.color}><title>{`${monthLabel(month)} · ${item.label}: ${format(value)}`}</title></rect>; })}
-      <text x={left + index * slot + slot / 2} y={height - 6} textAnchor="middle">{monthLabel(month)}</text>
-    </g>)}
-  </svg></>;
-}
-
-function StackedBars({ months, series }: Readonly<{ months: readonly string[]; series: readonly BarSeries[] }>) {
-  const totals = months.map((_, index) => series.reduce((sum, item) => sum + (item.values[index] ?? 0), 0));
-  const max = Math.max(1, ...totals);
-  const width = 720, height = 240, top = 16, bottom = 214, left = 64, slot = (width - left) / months.length, bar = Math.min(48, slot - 24);
-  return <><Legend series={series} /><svg className={styles.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Custos projetados por linha e mês">
-    {[0, 0.5, 1].map((step) => <g key={step}><line x1={left} x2={width} y1={bottom - (bottom - top) * step} y2={bottom - (bottom - top) * step} strokeDasharray="3 5" /><text x={left - 6} y={bottom - (bottom - top) * step + 4} textAnchor="end">{money(max * step)}</text></g>)}
-    {months.map((month, index) => { let y = bottom; return <g key={month}>
-      {series.map((item) => { const value = item.values[index] ?? 0; const h = value / max * (bottom - top); y -= h; return h > 0 ? <rect key={item.label} data-hover x={left + index * slot + (slot - bar) / 2} y={y} width={bar} height={Math.max(0, h - 2)} fill={item.color}><title>{`${monthLabel(month)} · ${item.label}: ${money(value)}`}</title></rect> : null; })}
-      <text x={left + index * slot + slot / 2} y={height - 6} textAnchor="middle">{monthLabel(month)}</text>
-    </g>; })}
-  </svg></>;
-}
-
 function FunnelCompare({ forecast }: Readonly<{ forecast: ForecastBody }>) {
   const keys = ["leads", "meetingsScheduled", "meetingsHeld", "newContracts"] as const;
-  const max = Math.max(1, ...keys.flatMap((key) => [lineOf(forecast, key).semester.plan, lineOf(forecast, key).semester.projected]));
-  return <><Legend series={[{ label: "Plano", color: "var(--gp-plan)" }, { label: "Projeção", color: "var(--gp-projection)" }]} />
-    <div className={styles.funnelBars}>{keys.map((key) => { const line = lineOf(forecast, key); return <div className={styles.funnelBar} key={key}>
-      <strong>{line.label}</strong>
-      <div><div className={styles.barTrack} title={`Plano ${formatValue("COUNT", line.semester.plan)}`}><div className={styles.barPlan} style={{ width: `${line.semester.plan / max * 100}%` }} /></div><div className={styles.barTrack} title={`Projeção ${formatValue("COUNT", line.semester.projected)}`}><div className={styles.barPlan} style={{ background: "var(--gp-projection)", width: `${line.semester.projected / max * 100}%` }} /></div></div>
-      <span>{formatValue("COUNT", line.semester.plan)} plano · {formatValue("COUNT", line.semester.projected)} projeção</span>
-    </div>; })}</div></>;
+  const lines = keys.map((key) => lineOf(forecast, key));
+  return <HorizontalCompare format={(value) => formatValue("COUNT", value)} rows={lines.map((line) => ({ key: line.key, label: line.label }))} series={[{ key: "plan", label: "Plano", color: "var(--gp-plan)", values: lines.map((line) => line.semester.plan) }, { key: "projection", label: "Projeção", color: "var(--gp-projection)", values: lines.map((line) => line.semester.projected) }]} />;
 }
 
 function ForecastTable({ forecast, months }: Readonly<{ forecast: ForecastBody; months: readonly string[] }>) {

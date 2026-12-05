@@ -73,7 +73,8 @@ const navigationGroups: ReadonlyArray<Readonly<{
     label: "Financeiro",
     items: [
       { href: "/financeiro", icon: "receita", label: "Financeiro", permission: "finance.read" },
-      { href: "/financeiro/metas-forecasting", icon: "dashboard", label: "Metas e Forecasting", permission: "growthplan.read" },
+      { href: "/financeiro/metas", icon: "dashboard", label: "Metas", permission: "growthplan.read" },
+      { href: "/financeiro/forecasting", icon: "receita", label: "Forecasting", permission: "growthplan.read" },
       { href: "/pagamentos", icon: "receita", label: "Cobranças e pagamentos", permission: "payments.read" },
       { href: "/contratos", icon: "meu-dia", label: "Contratos", permission: "contracts.read" },
     ],
@@ -116,7 +117,7 @@ const navigationGroups: ReadonlyArray<Readonly<{
 const sections = [
   { key: "work", label: "Trabalho", icon: "meu-dia", paths: ["/meu-dia", "/tempo-real", "/email-agente", "/anuncios", "/oportunidades", "/leads", "/agenda", "/inbox", "/atividades", "/automacoes"] },
   { key: "analytics", label: "Indicadores", icon: "dashboard", paths: ["/dashboard", "/dashboard/anuncios", "/dashboard/prospeccao", "/gestao-equipe", "/metas", "/forecast", "/metricas-receita", "/receita", "/analises"] },
-  { key: "finance", label: "Financeiro", icon: "receita", paths: ["/financeiro", "/financeiro/metas-forecasting", "/pagamentos", "/contratos"] },
+  { key: "finance", label: "Financeiro", icon: "receita", paths: ["/financeiro", "/financeiro/metas", "/financeiro/forecasting", "/pagamentos", "/contratos"] },
   { key: "customers", label: "Clientes", icon: "leads", paths: ["/contas", "/onboarding", "/customer-success", "/customer-service", "/farmer"] },
   { key: "marketing", label: "Marketing", icon: "dashboard", paths: ["/aquisicao/midia", "/formularios", "/aquisicao", "/integracoes/meta-ads", "/integracoes/google-ads", "/integracoes"] },
   { key: "settings", label: "Configurações", icon: "configuracoes", paths: ["/configuracoes", "/administracao", "/auditoria", "/qualidade-dados", "/operacoes", "/privacidade"] },
@@ -136,7 +137,7 @@ const labels: Record<string, string> = {
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/dashboard/registros" || pathname === "/dashboard/atividades-integradas" || pathname === "/dashboard/evidencias";
-  if (href === "/financeiro") return pathname === "/financeiro" || (pathname.startsWith("/financeiro/") && !pathname.startsWith("/financeiro/metas-forecasting"));
+  if (href === "/financeiro") return pathname === "/financeiro" || (pathname.startsWith("/financeiro/") && !pathname.startsWith("/financeiro/metas") && !pathname.startsWith("/financeiro/forecasting"));
   if (href === "/leads") {
     return pathname === "/leads" || (pathname.startsWith("/leads/") && !pathname.startsWith("/leads/entrada"));
   }

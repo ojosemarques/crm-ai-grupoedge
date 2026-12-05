@@ -114,6 +114,15 @@ describe("metas e forecasting do plano de crescimento", () => {
     expect(future.values).toEqual({});
   });
 
+  it("antes do 1º mês do plano o forecast é o próprio plano e não congela snapshot", async () => {
+    const before = createGrowthPlanService({ database, authorization, now: () => new Date("2026-12-07T15:00:00.000Z") });
+    const forecast = await before.forecast(admin, {});
+    expect(forecast.forecast).toMatchObject({ started: false, startMonth: "2027-01", rateMonths: [], realRates: {}, realClosers: null, receivablesSource: "PLAN" });
+    expect(forecast.forecast?.lines.every((line) => line.actual.every((value) => value === null))).toBe(true);
+    expect(forecast.forecast?.verdict).toBe("ON_PLAN");
+    expect((await before.processMonthlySnapshot()).status).toBe("IDLE");
+  });
+
   it("monta tela e forecast, registra ajuste manual e congela snapshot idempotente e imutável", async () => {
     const plan = await publishedPlan();
     const screen = await service.screen(admin, { month: "2027-01" });
@@ -129,6 +138,7 @@ describe("metas e forecasting do plano de crescimento", () => {
     const forecast = await service.forecast(admin, {});
     expect(forecast.forecast?.deciders.map((item) => item.key)).toEqual(["newContracts", "cashInCents", "cashEndCents"]);
     expect(["ON_PLAN", "ATTENTION", "OFF_PLAN"]).toContain(forecast.forecast?.verdict);
+    expect(forecast.forecast).toMatchObject({ started: true, startMonth: "2027-01", rateMonths: ["2027-01"] });
     const key = randomUUID();
     const [first, second] = await Promise.all([
       service.command(manager, { action: "FREEZE_FORECAST", planId: plan.id, idempotencyKey: key }),

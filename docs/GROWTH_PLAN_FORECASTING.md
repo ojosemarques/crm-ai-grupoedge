@@ -1,11 +1,11 @@
-# Financeiro › Metas e Forecasting
+# Metas e Forecasting
 
-A aba **Metas e Forecasting** (`/financeiro/metas-forecasting`, também no menu lateral do Financeiro e como aba depois de **Métricas Metas**) compara o plano de crescimento aprovado (o "MAPA") com o realizado do CRM e projeta o semestre. Não altera **Métricas Metas**, as metas por pessoa nem as regras de comissão.
+**Metas** (`/financeiro/metas`) e **Forecasting** (`/financeiro/forecasting`) são telas próprias, com itens separados no menu lateral do Financeiro, fora das abas do Financeiro. O endereço antigo `/financeiro/metas-forecasting` redireciona. As duas telas comparam o plano de crescimento aprovado (o "MAPA") com o realizado do CRM e projeta o semestre. Não altera **Métricas Metas**, as metas por pessoa nem as regras de comissão.
 
-## Sub-abas
+## Telas
 
-- **Metas** (`view=metas`, padrão): cabeçalho do plano (versão, status, ritmo de dias úteis), seletor de mês e 6 cartões (contratos novos, valor vendido, total que entra, lucro, caixa no fim do mês, CAC). Abaixo vêm o funil (com a coorte de Marketing › Aquisição em cinza) e as tabelas de receitas, custos, resultado e time. Depois o semestre num relance, a edição do rascunho, o mapeamento de custos e o histórico.
-- **Forecasting** (`view=forecasting`): veredito do semestre e 4 gráficos (caixa, contratos, custos empilhados, funil semestral). Também a tabela plano/realizado/projeção/desvio por linha, "Onde mexer" e os snapshots (congelar e comparar).
+- **Metas**: cabeçalho do plano (versão, status, ritmo de dias úteis), seletor de mês e 6 cartões (contratos novos, valor vendido, total que entra, lucro, caixa no fim do mês, CAC). Abaixo vêm o funil (com a coorte de Marketing › Aquisição em cinza) e as tabelas de receitas, custos, resultado e time. Depois o semestre num relance, a edição do rascunho, o mapeamento de custos e o histórico.
+- **Forecasting**: veredito do semestre e 4 gráficos (caixa, contratos, custos empilhados, funil semestral). Também a tabela plano/realizado/projeção/desvio por linha, "Onde mexer" e os snapshots (congelar e comparar).
 
 ## Modelo
 
@@ -55,10 +55,11 @@ O status compara com a meta cheia nos meses fechados. No mês corrente, compara 
 
 ## Forecast
 
+- Nada anterior ao 1º mês do plano entra no forecast: antes dele a projeção é o próprio plano (sem realizado, taxas reais, time realizado nem parcelas do CRM), e a tela avisa quando o plano começa.
 - Meses fechados usam o realizado.
 - O mês corrente usa realizado ÷ dias úteis decorridos × dias úteis do mês.
-- Meses futuros usam o motor com as taxas reais dos 2 últimos meses fechados. Taxa sem base mantém a premissa.
-- O time é o realizado mais as contratações planejadas.
+- Meses futuros usam o motor com as taxas reais dos 2 últimos meses fechados dentro do plano. Taxa sem base mantém a premissa.
+- O time é o realizado do mês corrente do plano mais as contratações planejadas.
 - As parcelas da base vêm do A Pagar / Receber do CRM.
 
 O veredito pega o pior entre contratos novos, total que entra e caixa no fim do semestre:
@@ -67,7 +68,7 @@ O veredito pega o pior entre contratos novos, total que entra e caixa no fim do 
 - **Atenção:** ≥ 90%.
 - **Fora do plano:** < 90%.
 
-O worker `growth-forecast-snapshot` congela um snapshot automático no 1º dia útil de cada mês. A chave idempotente é `planId:auto:YYYY-MM`.
+O worker `growth-forecast-snapshot` congela um snapshot automático no 1º dia útil de cada mês do plano (nunca antes do 1º mês). A chave idempotente é `planId:auto:YYYY-MM`.
 
 ## Permissões
 
