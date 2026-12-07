@@ -168,6 +168,8 @@ pelo Git e com permissão 0600. Não cole tokens em prompts, logs ou commits.
 | `listar_iniciativas_roadmap` | Iniciativas filtradas por objetivo, área, status, horizonte, saúde e dono, com paginação; exige `roadmap.read` | `crm:read` |
 | `detalhar_iniciativa_roadmap` | Uma iniciativa por `code` (ex.: `T17`): KPIs, dependências, decisões, tarefas, check-ins e histórico; exige `roadmap.read` | `crm:read` |
 | `consultar_marcos_roadmap` | Marcos com data, critérios (automáticos pelo KPI ou manuais), revisão e plano B; exige `roadmap.read` | `crm:read` |
+| `listar_transcricoes_calls` | Calls de vendas do Fathom vinculadas ao lead: resumo, próximos passos, tempo de fala vendedor × cliente, método de vínculo; filtros `from`/`to`, `leadId`, `ownerMemberId`, `status` e paginação. Admin/gestor vê todas; vendedor, as próprias | `crm:read` |
+| `consultar_transcricao_call` | Transcrição completa de uma call (`recordingId`): falas com `speaker`, `role` (SELLER/CLIENT), `timestamp` e `text` | `crm:read` |
 | `consultar_logs_operacionais` | Telemetria persistida: operação, resultado, duração, correlação, período e paginação | `operations:read` |
 | `consultar_alertas_incidentes` | Alertas e incidentes persistidos, com paginação | `operations:read` |
 

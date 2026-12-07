@@ -50,6 +50,7 @@ const navigationGroups: ReadonlyArray<Readonly<{
       { href: "/email-agente", icon: "pipeline", label: "Prospecção Ativa", roles: leadRoles },
       { href: "/anuncios", icon: "pipeline", label: "Anúncios", roles: leadRoles },
       { href: "/leads", icon: "leads", label: "Leads", roles: leadRoles },
+      { href: "/agenda/transcricoes", icon: "telefone", label: "Calls sem lead", roles: leadRoles },
       { href: "/agenda", icon: "agenda", label: "Agenda" },
       { href: "/inbox", icon: "inbox", label: "Conversas" },
       { href: "/atividades", icon: "meu-dia", label: "Atividades", roles: commercialRoles },
@@ -125,7 +126,7 @@ const sections = [
 ] as const;
 
 const labels: Record<string, string> = {
-  "/email-agente": "Prospecção Ativa", "/anuncios": "Anúncios", "/leads": "Leads",
+  "/email-agente": "Prospecção Ativa", "/anuncios": "Anúncios", "/leads": "Leads", "/agenda/transcricoes": "Calls sem lead",
   "/inbox": "Conversas",
   "/tempo-real": "Tempo Real",
   "/atividades": "Fila de atividades",
@@ -139,6 +140,7 @@ function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/dashboard/registros" || pathname === "/dashboard/atividades-integradas" || pathname === "/dashboard/evidencias";
   if (href === "/financeiro") return pathname === "/financeiro" || (pathname.startsWith("/financeiro/") && !pathname.startsWith("/financeiro/metas") && !pathname.startsWith("/financeiro/forecasting") && !pathname.startsWith("/financeiro/estrategia"));
+  if (href === "/agenda") return pathname === "/agenda" || (pathname.startsWith("/agenda/") && !pathname.startsWith("/agenda/transcricoes"));
   if (href === "/leads") {
     return pathname === "/leads" || (pathname.startsWith("/leads/") && !pathname.startsWith("/leads/entrada"));
   }

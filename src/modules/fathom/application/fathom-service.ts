@@ -388,6 +388,61 @@ export function createFathomService(options: Readonly<{
       return { leadId, canSeeAll, recordings: rows.map((row) => toView(row, names)) };
     },
 
+    /** Leitura para agentes de IA (MCP): calls por período/lead/vendedor, sem a transcrição completa. */
+    async listRecordings(context: AuthenticatedContext, input: Readonly<{
+      from?: string | undefined; to?: string | undefined; leadId?: string | undefined; ownerMemberId?: string | undefined;
+      status?: FathomMatchStatus | undefined; page: number; pageSize: number;
+    }>) {
+      const canSeeAll = canSeeAllFathomRecordings(context);
+      const createdAt = input.from || input.to ? { ...(input.from ? { gte: new Date(input.from) } : {}), ...(input.to ? { lt: new Date(input.to) } : {}) } : undefined;
+      const where = {
+        workspaceId: context.workspaceId,
+        matchStatus: input.status ?? "MATCHED",
+        ...(input.leadId ? { leadId: input.leadId } : {}),
+        ...(canSeeAll ? (input.ownerMemberId ? { ownerMemberId: input.ownerMemberId } : {}) : { ownerMemberId: context.memberId }),
+        ...(createdAt ? { recordingStartAt: createdAt } : {}),
+      };
+      const [total, rows] = await Promise.all([
+        database.fathomRecording.count({ where }),
+        database.fathomRecording.findMany({
+          where,
+          include: { lead: { select: { fullName: true } }, meeting: { select: { status: true, startsAt: true } } },
+          orderBy: [{ recordingStartAt: "desc" }, { createdAt: "desc" }],
+          skip: (input.page - 1) * input.pageSize,
+          take: input.pageSize,
+        }),
+      ]);
+      const names = await sellerNames(context.workspaceId, rows.map((row) => row.ownerMemberId));
+      return {
+        visibility: canSeeAll ? "WORKSPACE" : "OWN",
+        page: input.page,
+        pageSize: input.pageSize,
+        total,
+        hasMore: input.page * input.pageSize < total,
+        recordings: rows.map((row) => {
+          const { transcript, ...view } = toView(row, names);
+          return {
+            ...view,
+            invitees: undefined,
+            meetingStatus: row.meeting?.status ?? null,
+            meetingStartsAt: row.meeting?.startsAt.toISOString() ?? null,
+            transcriptLines: transcript.length,
+          };
+        }),
+      };
+    },
+
+    /** Transcrição completa de uma call (quem falou, papel vendedor/cliente, minuto e texto). */
+    async getRecording(context: AuthenticatedContext, recordingId: string) {
+      const row = await database.fathomRecording.findFirst({
+        where: { id: recordingId, workspaceId: context.workspaceId, ...(canSeeAllFathomRecordings(context) ? {} : { ownerMemberId: context.memberId }) },
+        include: { lead: { select: { fullName: true } }, meeting: { select: { status: true, startsAt: true } } },
+      });
+      if (!row) fail("Transcrição não encontrada ou fora da sua visibilidade.", "NOT_FOUND", 404);
+      const names = await sellerNames(context.workspaceId, [row.ownerMemberId]);
+      return { ...toView(row, names), meetingStatus: row.meeting?.status ?? null, meetingStartsAt: row.meeting?.startsAt.toISOString() ?? null };
+    },
+
     /** Fila de calls sem lead identificado, para vínculo manual. */
     async listUnmatched(context: AuthenticatedContext) {
       const canSeeAll = canSeeAllFathomRecordings(context);
