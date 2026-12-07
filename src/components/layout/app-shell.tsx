@@ -76,7 +76,6 @@ const navigationGroups: ReadonlyArray<Readonly<{
       { href: "/financeiro", icon: "receita", label: "Financeiro", permission: "finance.read" },
       { href: "/financeiro/metas", icon: "dashboard", label: "Metas", permission: "growthplan.read" },
       { href: "/financeiro/forecasting", icon: "receita", label: "Forecasting", permission: "growthplan.read" },
-      { href: "/financeiro/estrategia", icon: "dashboard", label: "Estratégia", permission: "roadmap.read" },
       { href: "/pagamentos", icon: "receita", label: "Cobranças e pagamentos", permission: "payments.read" },
       { href: "/contratos", icon: "meu-dia", label: "Contratos", permission: "contracts.read" },
     ],

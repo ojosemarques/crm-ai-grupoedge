@@ -43,12 +43,9 @@ describe("permissões do roadmap (Financeiro › Estratégia)", () => {
     expect(service).toContain("assertAuthorized(context, PermissionKeys.ROADMAP_READ");
   });
 
-  it("o menu Estratégia fica no Financeiro, logo abaixo de Forecasting, com roadmap.read", () => {
+  it("o menu Estratégia fica oculto do front (a rota continua acessível pela URL)", () => {
     const shell = read("src/components/layout/app-shell.tsx");
-    const forecasting = shell.indexOf(`{ href: "/financeiro/forecasting"`);
-    const strategy = shell.indexOf(`{ href: "/financeiro/estrategia", icon: "dashboard", label: "Estratégia", permission: "roadmap.read" }`);
-    expect(forecasting).toBeGreaterThan(0);
-    expect(strategy).toBeGreaterThan(forecasting);
-    expect(shell.slice(forecasting, strategy).split("\n").length).toBe(2);
+    expect(shell).not.toContain(`{ href: "/financeiro/estrategia"`);
+    expect(read("src/app/financeiro/estrategia/page.tsx")).toBeTruthy();
   });
 });

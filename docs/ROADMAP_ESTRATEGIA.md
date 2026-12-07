@@ -1,6 +1,6 @@
 # Estratégia (roadmap)
 
-**Estratégia** (`/financeiro/estrategia`) é o mapa vivo da estratégia da Politizai. Fica no menu lateral do Financeiro, logo abaixo de Forecasting. Reúne objetivos, metas (KPIs), iniciativas, marcos, decisões, riscos e gatilhos. Os dados são os mesmos em todas as visões. O roadmap continua editável depois de aprovado: toda escrita vira evento, e o cabeçalho mostra quantas mudanças houve desde a aprovação.
+**Estratégia** (`/financeiro/estrategia`) é o mapa vivo da estratégia da Politizai. Não aparece no menu lateral (ocultado em 07/12/2026); a tela continua acessível pela URL. Reúne objetivos, metas (KPIs), iniciativas, marcos, decisões, riscos e gatilhos. Os dados são os mesmos em todas as visões. O roadmap continua editável depois de aprovado: toda escrita vira evento, e o cabeçalho mostra quantas mudanças houve desde a aprovação.
 
 O seed é o **Roadmap Politizai 2027 v3** (rascunho do COO de 07/12/2026, `roadmap-2027:v1`): 6 objetivos, 16 KPIs, 51 iniciativas, 6 marcos, 8 decisões, 7 riscos e 6 gatilhos. Ele nasce em **rascunho** e só vira oficial quando o José aprova.
 

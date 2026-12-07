@@ -16,8 +16,8 @@ const drawer = (page: Page) => page.getByRole("dialog");
 
 test("administrador navega pelo roadmap, move T03, faz check-in em T17, lança leitura de K09 e revisa M1", async ({ page }) => {
   await login(page, DEMO_USERS[0].email);
-  await page.goto("/financeiro");
-  await page.locator(`a[href="/financeiro/estrategia"]:visible`).first().click();
+  // O menu foi ocultado; a tela segue acessível pela URL.
+  await page.goto("/financeiro/estrategia");
   await expect(page).toHaveURL(/\/financeiro\/estrategia$/);
   await expect(page.getByRole("heading", { name: "Roadmap Politizai 2027", exact: false }).first()).toBeVisible();
   await expect(page.getByText("Rascunho · v1")).toBeVisible();
