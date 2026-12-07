@@ -15,6 +15,7 @@
     "worker:staging:homologate": "tsx scripts/run-staging-worker-homologation.ts",
     "admin:bootstrap": "tsx scripts/run-administrative-bootstrap.ts",
     "growth-plan:seed": "tsx scripts/run-growth-plan-seed.ts",
+    "roadmap:seed": "tsx scripts/run-roadmap-seed.ts",
     "lint": "eslint .",
     "typecheck": "pnpm db:generate && next typegen && node --max-old-space-size=6144 ./node_modules/typescript/bin/tsc --noEmit",
     "test": "vitest run",

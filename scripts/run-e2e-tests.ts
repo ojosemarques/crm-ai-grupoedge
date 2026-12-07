@@ -28,6 +28,7 @@ let failed = false;
 try {
   run(["db:migrate:deploy"]);
   run(["db:seed"]);
+  run(["roadmap:seed"]);
   run(["build"]);
   run(["exec", "playwright", "test", "--config", "playwright.production.config.ts", ...requestedTests], {
     PLAYWRIGHT_BASE_URL: "http://127.0.0.1:3100",

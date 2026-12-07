@@ -20,5 +20,6 @@ export const crmMcpToolScopes: Readonly<Record<string, string>> = Object.freeze(
   consultar_tempo_anuncios: "metrics:read",
   consultar_financeiro: "crm:read", listar_financeiro: "crm:read", consultar_metas_financeiras: "crm:read",
   consultar_metas_forecasting: "crm:read", consultar_forecast_semestral: "crm:read",
+  consultar_roadmap: "crm:read", listar_iniciativas_roadmap: "crm:read", detalhar_iniciativa_roadmap: "crm:read", consultar_marcos_roadmap: "crm:read",
   consultar_logs_operacionais: "operations:read", consultar_alertas_incidentes: "operations:read",
 });

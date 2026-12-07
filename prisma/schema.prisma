@@ -2822,6 +2822,7 @@ model Workspace {
   commercialCompensationPolicies CommercialCompensationPolicy[]
 
   leadAdAttributions LeadAdAttribution[]
+
   @@map("workspaces")
 }
 
@@ -2854,10 +2855,10 @@ model Actor {
   userId      String?   @db.Uuid
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  user      User?     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  saleConfirmations CommercialSaleConfirmation[]
-  commercialCompensationPolicies CommercialCompensationPolicy[]
+  workspace                         Workspace                          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  user                              User?                              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  saleConfirmations                 CommercialSaleConfirmation[]
+  commercialCompensationPolicies    CommercialCompensationPolicy[]
   commercialCompensationAllocations CommercialCompensationAllocation[]
 
   transactionalCheckoutsCreated TransactionalCheckout[]      @relation("TransactionalCheckoutCreatedBy")
@@ -3215,10 +3216,10 @@ model WorkspaceMember {
   opportunitiesOwned           Opportunity[]
   opportunityOutcomesOwned     OpportunityOutcomeSnapshot[]
   opportunityDeferrals         OpportunityDeferral[]
-  accountPlanEpisodesOwned     OpportunityPlanEpisode[]        @relation("AccountPlanEpisodeOwner")
-  accountPlanTracksOwned       OpportunityPlanTrack[]          @relation("AccountPlanTrackOwner")
-  accountPlanTrackHistoryOwned OpportunityPlanTrackRevision[]  @relation("AccountPlanTrackRevisionOwner")
-  accountPlanWaitsOwned        OpportunityPlannedWait[]        @relation("AccountPlanWaitOwner")
+  accountPlanEpisodesOwned     OpportunityPlanEpisode[]           @relation("AccountPlanEpisodeOwner")
+  accountPlanTracksOwned       OpportunityPlanTrack[]             @relation("AccountPlanTrackOwner")
+  accountPlanTrackHistoryOwned OpportunityPlanTrackRevision[]     @relation("AccountPlanTrackRevisionOwner")
+  accountPlanWaitsOwned        OpportunityPlannedWait[]           @relation("AccountPlanWaitOwner")
   meetingsOwned                Meeting[]
   googleCalendarAccount        GoogleCalendarAccount?
   googleCalendarOAuthStates    GoogleCalendarOAuthState[]
@@ -3232,18 +3233,18 @@ model WorkspaceMember {
   aiUseCaseVersionsOwned       AIUseCaseVersion[]
   n8nMachinesOwned             N8nMachineIdentity[]
   n8nRecipesOwned              N8nRecipe[]
-  handoffsFrom                 CustomerHandoff[]               @relation("HandoffFromMember")
-  handoffsTo                   CustomerHandoff[]               @relation("HandoffToMember")
+  handoffsFrom                 CustomerHandoff[]                  @relation("HandoffFromMember")
+  handoffsTo                   CustomerHandoff[]                  @relation("HandoffToMember")
   savedViews                   SavedView[]
-  leadAssignmentsFrom          LeadAssignment[]                @relation("LeadAssignmentFromMember")
-  leadAssignmentsTo            LeadAssignment[]                @relation("LeadAssignmentToMember")
-  leadSlaCyclesAssigned        LeadSlaCycle[]                  @relation("LeadSlaCycleAssignedMember")
-  ownershipAssignments         OwnershipAssignment[]           @relation("OwnershipAssignmentMember")
-  ownershipTransferTargets     OwnershipTransfer[]             @relation("OwnershipTransferTargetMember")
-  conversationAssignmentsFrom  ConversationAssignmentHistory[] @relation("ConversationAssignmentPreviousOwner")
-  conversationAssignmentsTo    ConversationAssignmentHistory[] @relation("ConversationAssignmentNewOwner")
+  leadAssignmentsFrom          LeadAssignment[]                   @relation("LeadAssignmentFromMember")
+  leadAssignmentsTo            LeadAssignment[]                   @relation("LeadAssignmentToMember")
+  leadSlaCyclesAssigned        LeadSlaCycle[]                     @relation("LeadSlaCycleAssignedMember")
+  ownershipAssignments         OwnershipAssignment[]              @relation("OwnershipAssignmentMember")
+  ownershipTransferTargets     OwnershipTransfer[]                @relation("OwnershipTransferTargetMember")
+  conversationAssignmentsFrom  ConversationAssignmentHistory[]    @relation("ConversationAssignmentPreviousOwner")
+  conversationAssignmentsTo    ConversationAssignmentHistory[]    @relation("ConversationAssignmentNewOwner")
   transactionalCheckoutsOwned  TransactionalCheckout[]
-  cadenceStepsAssigned         CadenceStep[]                   @relation("CadenceStepAssignee")
+  cadenceStepsAssigned         CadenceStep[]                      @relation("CadenceStepAssignee")
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, userId])
@@ -5464,41 +5465,41 @@ model Opportunity {
   updatedAt               DateTime          @updatedAt @db.Timestamptz(3)
   deletedAt               DateTime?         @db.Timestamptz(3)
 
-  workspace              Workspace                          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  lead                   Lead                               @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: Restrict)
-  account                Account?                           @relation(fields: [workspaceId, accountId], references: [workspaceId, id], onDelete: Restrict)
-  pipeline               Pipeline                           @relation(fields: [workspaceId, pipelineId], references: [workspaceId, id], onDelete: Restrict)
-  currentStage           PipelineStage                      @relation("OpportunityCurrentStage", fields: [workspaceId, pipelineId, currentStageId], references: [workspaceId, pipelineId, id], onDelete: Restrict)
-  owner                  WorkspaceMember                    @relation(fields: [workspaceId, ownerMemberId], references: [workspaceId, id], onDelete: Restrict)
-  product                Product?                           @relation(fields: [workspaceId, productId], references: [workspaceId, id], onDelete: Restrict)
-  lossReason             LossReason?                        @relation(fields: [workspaceId, lossReasonId], references: [workspaceId, id], onDelete: Restrict)
-  nextActionTask         Task?                              @relation("OpportunityNextAction", fields: [workspaceId, id, nextActionTaskId], references: [workspaceId, opportunityId, id], onDelete: Restrict)
-  createdBy              Actor                              @relation("OpportunityCreatedBy", fields: [workspaceId, createdByActorId], references: [workspaceId, id], onDelete: Restrict)
-  updatedBy              Actor                              @relation("OpportunityUpdatedBy", fields: [workspaceId, updatedByActorId], references: [workspaceId, id], onDelete: Restrict)
-  stageHistory           StageHistory[]
-  outcomeSnapshots       OpportunityOutcomeSnapshot[]
-  offers                 Offer[]
-  meetings               Meeting[]
-  activities             Activity[]
-  tasks                  Task[]
-  notes                  Note[]
-  notifications          Notification[]
-  aiInsights             AIInsight[]
-  handoffs               CustomerHandoff[]
-  automationRuns         AutomationRun[]
-  processViolations      ProcessViolation[]
-  buyingCommittees       BuyingCommittee[]
-  ownershipAssignments   OwnershipAssignment[]
-  ownershipTransfers     OwnershipTransfer[]
-  lifecycleBackfillItems LifecycleBackfillItem[]
-  conversations          Conversation[]
-  phoneCalls             PhoneCall[]
-  consultativeEvidence   OpportunityEvidence[]
-  stageActivities        OpportunityStageActivityInstance[]
-  gateEvaluations        OpportunityGateEvaluation[]
-  deferrals              OpportunityDeferral[]
-  accountPlan            OpportunityAccountPlan?
-  saleConfirmations      CommercialSaleConfirmation[]
+  workspace               Workspace                          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lead                    Lead                               @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: Restrict)
+  account                 Account?                           @relation(fields: [workspaceId, accountId], references: [workspaceId, id], onDelete: Restrict)
+  pipeline                Pipeline                           @relation(fields: [workspaceId, pipelineId], references: [workspaceId, id], onDelete: Restrict)
+  currentStage            PipelineStage                      @relation("OpportunityCurrentStage", fields: [workspaceId, pipelineId, currentStageId], references: [workspaceId, pipelineId, id], onDelete: Restrict)
+  owner                   WorkspaceMember                    @relation(fields: [workspaceId, ownerMemberId], references: [workspaceId, id], onDelete: Restrict)
+  product                 Product?                           @relation(fields: [workspaceId, productId], references: [workspaceId, id], onDelete: Restrict)
+  lossReason              LossReason?                        @relation(fields: [workspaceId, lossReasonId], references: [workspaceId, id], onDelete: Restrict)
+  nextActionTask          Task?                              @relation("OpportunityNextAction", fields: [workspaceId, id, nextActionTaskId], references: [workspaceId, opportunityId, id], onDelete: Restrict)
+  createdBy               Actor                              @relation("OpportunityCreatedBy", fields: [workspaceId, createdByActorId], references: [workspaceId, id], onDelete: Restrict)
+  updatedBy               Actor                              @relation("OpportunityUpdatedBy", fields: [workspaceId, updatedByActorId], references: [workspaceId, id], onDelete: Restrict)
+  stageHistory            StageHistory[]
+  outcomeSnapshots        OpportunityOutcomeSnapshot[]
+  offers                  Offer[]
+  meetings                Meeting[]
+  activities              Activity[]
+  tasks                   Task[]
+  notes                   Note[]
+  notifications           Notification[]
+  aiInsights              AIInsight[]
+  handoffs                CustomerHandoff[]
+  automationRuns          AutomationRun[]
+  processViolations       ProcessViolation[]
+  buyingCommittees        BuyingCommittee[]
+  ownershipAssignments    OwnershipAssignment[]
+  ownershipTransfers      OwnershipTransfer[]
+  lifecycleBackfillItems  LifecycleBackfillItem[]
+  conversations           Conversation[]
+  phoneCalls              PhoneCall[]
+  consultativeEvidence    OpportunityEvidence[]
+  stageActivities         OpportunityStageActivityInstance[]
+  gateEvaluations         OpportunityGateEvaluation[]
+  deferrals               OpportunityDeferral[]
+  accountPlan             OpportunityAccountPlan?
+  saleConfirmations       CommercialSaleConfirmation[]
   compensationObligations CommercialCompensationObligation[]
   commercialContract      CommercialContract?
 
@@ -5530,18 +5531,18 @@ enum CommercialSaleModality {
 }
 
 model CommercialCompensationPolicy {
-  workspaceId    String   @db.Uuid
-  version        String
-  effectiveDate  DateTime @db.Date
-  recordedAt     DateTime @default(now()) @db.Timestamptz(3)
-  recordedById   String   @db.Uuid
-  calendarVerifiedThrough DateTime? @db.Date
+  workspaceId             String     @db.Uuid
+  version                 String
+  effectiveDate           DateTime   @db.Date
+  recordedAt              DateTime   @default(now()) @db.Timestamptz(3)
+  recordedById            String     @db.Uuid
+  calendarVerifiedThrough DateTime?  @db.Date
   calendarHolidays        DateTime[] @default([]) @db.Date
   calendarEvidence        String?
 
-  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict, map: "commercial_compensation_policy_workspace_fk")
-  recordedBy Actor     @relation(fields: [workspaceId, recordedById], references: [workspaceId, id], onDelete: Restrict, map: "commercial_compensation_policy_actor_fk")
-  obligations CommercialCompensationObligation[]
+  workspace    Workspace                          @relation(fields: [workspaceId], references: [id], onDelete: Restrict, map: "commercial_compensation_policy_workspace_fk")
+  recordedBy   Actor                              @relation(fields: [workspaceId, recordedById], references: [workspaceId, id], onDelete: Restrict, map: "commercial_compensation_policy_actor_fk")
+  obligations  CommercialCompensationObligation[]
   sdrSnapshots SdrAdvertisingSnapshot[]
 
   @@id([workspaceId, version])
@@ -5551,19 +5552,19 @@ model CommercialCompensationPolicy {
 }
 
 model SdrAdvertisingSnapshot {
-  workspaceId String @db.Uuid
-  memberId String @db.Uuid
+  workspaceId   String   @db.Uuid
+  memberId      String   @db.Uuid
   policyVersion String
-  periodKind String
+  periodKind    String
   periodStartOn DateTime @db.Date
-  periodEndOn DateTime @db.Date
-  revision Int
-  fingerprint String
-  facts Json
-  evaluatedAt DateTime @db.Timestamptz(3)
+  periodEndOn   DateTime @db.Date
+  revision      Int
+  fingerprint   String
+  facts         Json
+  evaluatedAt   DateTime @db.Timestamptz(3)
 
   policy CommercialCompensationPolicy @relation(fields: [workspaceId, policyVersion], references: [workspaceId, version], onDelete: Restrict, map: "sdr_advertising_snapshot_policy_fk")
-  member WorkspaceMember @relation(fields: [workspaceId, memberId], references: [workspaceId, id], onDelete: Restrict, map: "sdr_advertising_snapshot_member_fk")
+  member WorkspaceMember              @relation(fields: [workspaceId, memberId], references: [workspaceId, id], onDelete: Restrict, map: "sdr_advertising_snapshot_member_fk")
 
   @@id([workspaceId, memberId, periodKind, periodStartOn, revision])
   @@index([workspaceId, policyVersion], map: "sdr_advertising_snapshot_policy_idx")
@@ -5587,28 +5588,28 @@ enum CommercialCompensationStatus {
 }
 
 model CommercialCompensationObligation {
-  workspaceId    String                       @db.Uuid
-  obligationKey  String
-  policyVersion  String
-  sellerMemberId String                       @db.Uuid
-  opportunityId  String?                      @db.Uuid
-  kind           CommercialCompensationKind
-  status         CommercialCompensationStatus @default(PENDING)
+  workspaceId     String                       @db.Uuid
+  obligationKey   String
+  policyVersion   String
+  sellerMemberId  String                       @db.Uuid
+  opportunityId   String?                      @db.Uuid
+  kind            CommercialCompensationKind
+  status          CommercialCompensationStatus @default(PENDING)
   competenceMonth String
-  amountCents    BigInt
-  basisCents     BigInt?
-  milestoneOn    DateTime?                    @db.Date
-  eligibleAt     DateTime?                    @db.Timestamptz(3)
-  dueOn          DateTime?                    @db.Date
-  reason         String?
-  sourceFacts    Json
-  revision       Int                          @default(1)
-  createdAt      DateTime                     @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime                     @updatedAt @db.Timestamptz(3)
+  amountCents     BigInt
+  basisCents      BigInt?
+  milestoneOn     DateTime?                    @db.Date
+  eligibleAt      DateTime?                    @db.Timestamptz(3)
+  dueOn           DateTime?                    @db.Date
+  reason          String?
+  sourceFacts     Json
+  revision        Int                          @default(1)
+  createdAt       DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime                     @updatedAt @db.Timestamptz(3)
 
-  policy      CommercialCompensationPolicy @relation(fields: [workspaceId, policyVersion], references: [workspaceId, version], onDelete: Restrict, map: "commercial_compensation_obligation_policy_fk")
-  seller      WorkspaceMember              @relation(fields: [workspaceId, sellerMemberId], references: [workspaceId, id], onDelete: Restrict, map: "commercial_compensation_obligation_seller_fk")
-  opportunity Opportunity?                 @relation(fields: [workspaceId, opportunityId], references: [workspaceId, id], onDelete: Restrict, map: "commercial_compensation_obligation_opportunity_fk")
+  policy      CommercialCompensationPolicy       @relation(fields: [workspaceId, policyVersion], references: [workspaceId, version], onDelete: Restrict, map: "commercial_compensation_obligation_policy_fk")
+  seller      WorkspaceMember                    @relation(fields: [workspaceId, sellerMemberId], references: [workspaceId, id], onDelete: Restrict, map: "commercial_compensation_obligation_seller_fk")
+  opportunity Opportunity?                       @relation(fields: [workspaceId, opportunityId], references: [workspaceId, id], onDelete: Restrict, map: "commercial_compensation_obligation_opportunity_fk")
   allocations CommercialCompensationAllocation[]
   reviews     CommercialCompensationReview[]
 
@@ -6728,37 +6729,37 @@ model ContractBackfillItem {
 }
 
 model Meeting {
-  id               String        @id @default(uuid()) @db.Uuid
-  workspaceId      String        @db.Uuid
-  leadId           String        @db.Uuid
-  opportunityId    String?       @db.Uuid
-  ownerMemberId    String        @db.Uuid
-  title            String
-  status           MeetingStatus @default(SCHEDULED)
-  startsAt         DateTime      @db.Timestamptz(3)
-  endsAt           DateTime      @db.Timestamptz(3)
-  durationMinutes  Int
-  timeZone         String
-  location         String?
-  observation      String?
-  outcome          String?
-  qualification    MeetingQualification?
-  leadProfile      MeetingLeadProfile?
-  leadProfileOther String?
-  closeChance      MeetingCloseChance?
+  id                           String                            @id @default(uuid()) @db.Uuid
+  workspaceId                  String                            @db.Uuid
+  leadId                       String                            @db.Uuid
+  opportunityId                String?                           @db.Uuid
+  ownerMemberId                String                            @db.Uuid
+  title                        String
+  status                       MeetingStatus                     @default(SCHEDULED)
+  startsAt                     DateTime                          @db.Timestamptz(3)
+  endsAt                       DateTime                          @db.Timestamptz(3)
+  durationMinutes              Int
+  timeZone                     String
+  location                     String?
+  observation                  String?
+  outcome                      String?
+  qualification                MeetingQualification?
+  leadProfile                  MeetingLeadProfile?
+  leadProfileOther             String?
+  closeChance                  MeetingCloseChance?
   participantEmail             String?
   participantResponseStatus    MeetingParticipantResponseStatus?
-  participantResponseUpdatedAt DateTime? @db.Timestamptz(3)
-  confirmedAt      DateTime?     @db.Timestamptz(3)
-  cancelledAt      DateTime?     @db.Timestamptz(3)
-  completedAt      DateTime?     @db.Timestamptz(3)
-  noShowAt         DateTime?     @db.Timestamptz(3)
-  revision         Int           @default(1)
-  createdByActorId String        @db.Uuid
-  updatedByActorId String        @db.Uuid
-  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
-  deletedAt        DateTime?     @db.Timestamptz(3)
+  participantResponseUpdatedAt DateTime?                         @db.Timestamptz(3)
+  confirmedAt                  DateTime?                         @db.Timestamptz(3)
+  cancelledAt                  DateTime?                         @db.Timestamptz(3)
+  completedAt                  DateTime?                         @db.Timestamptz(3)
+  noShowAt                     DateTime?                         @db.Timestamptz(3)
+  revision                     Int                               @default(1)
+  createdByActorId             String                            @db.Uuid
+  updatedByActorId             String                            @db.Uuid
+  createdAt                    DateTime                          @default(now()) @db.Timestamptz(3)
+  updatedAt                    DateTime                          @updatedAt @db.Timestamptz(3)
+  deletedAt                    DateTime?                         @db.Timestamptz(3)
 
   workspace           Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   lead                Lead                        @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: Restrict)
@@ -6792,12 +6793,12 @@ model Meeting {
 }
 
 model MeetingParticipant {
-  workspaceId       String @db.Uuid
-  meetingId         String @db.Uuid
+  workspaceId       String                           @db.Uuid
+  meetingId         String                           @db.Uuid
   email             String
   position          Int
   responseStatus    MeetingParticipantResponseStatus @default(NEEDS_ACTION)
-  responseUpdatedAt DateTime? @db.Timestamptz(3)
+  responseUpdatedAt DateTime?                        @db.Timestamptz(3)
 
   meeting Meeting @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict)
 
@@ -12267,8 +12268,8 @@ model MarketingAdGroup {
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?            @db.Timestamptz(3)
 
-  details          Json?
-  detailsSyncedAt  DateTime?            @db.Timestamptz(3)
+  details         Json?
+  detailsSyncedAt DateTime? @db.Timestamptz(3)
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, campaignId, key])
@@ -12290,8 +12291,8 @@ model MarketingAd {
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?            @db.Timestamptz(3)
 
-  details          Json?
-  detailsSyncedAt  DateTime?            @db.Timestamptz(3)
+  details         Json?
+  detailsSyncedAt DateTime? @db.Timestamptz(3)
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, adGroupId, key])
@@ -12310,33 +12311,33 @@ enum LeadAdAttributionStatus {
 /// First touch of a lead from paid media. Written once and never overwritten:
 /// meetings, opportunities and sales inherit it through the lead.
 model LeadAdAttribution {
-  id               String                  @id @default(uuid()) @db.Uuid
-  workspaceId      String                  @db.Uuid
-  leadId           String                  @db.Uuid
-  status           LeadAdAttributionStatus @default(PENDING)
-  evidence         String
-  provider         String                  @default("META")
-  platform         String?
-  leadgenId        String?
-  formKey          String?
-  pageKey          String?
-  campaignKey      String?
-  adSetKey         String?
-  adKey            String?
-  utmSource        String?
-  utmMedium        String?
-  utmCampaign      String?
-  utmContent       String?
-  utmTerm          String?
-  occurredAt       DateTime                @db.Timestamptz(3)
-  attempts         Int                     @default(0)
-  nextAttemptAt    DateTime?               @db.Timestamptz(3)
-  lastErrorCode    String?
-  resolvedAt       DateTime?               @db.Timestamptz(3)
-  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime                @updatedAt @db.Timestamptz(3)
+  id            String                  @id @default(uuid()) @db.Uuid
+  workspaceId   String                  @db.Uuid
+  leadId        String                  @db.Uuid
+  status        LeadAdAttributionStatus @default(PENDING)
+  evidence      String
+  provider      String                  @default("META")
+  platform      String?
+  leadgenId     String?
+  formKey       String?
+  pageKey       String?
+  campaignKey   String?
+  adSetKey      String?
+  adKey         String?
+  utmSource     String?
+  utmMedium     String?
+  utmCampaign   String?
+  utmContent    String?
+  utmTerm       String?
+  occurredAt    DateTime                @db.Timestamptz(3)
+  attempts      Int                     @default(0)
+  nextAttemptAt DateTime?               @db.Timestamptz(3)
+  lastErrorCode String?
+  resolvedAt    DateTime?               @db.Timestamptz(3)
+  createdAt     DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime                @updatedAt @db.Timestamptz(3)
 
-  workspace        Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
 
   @@unique([workspaceId, leadId])
   @@index([workspaceId, status, nextAttemptAt])
@@ -15147,46 +15148,46 @@ model CommercialMetricReconciliationCheck {
 }
 
 model OtePlan {
-  id             String   @id @default(uuid()) @db.Uuid
-  workspaceId    String   @db.Uuid
-  memberId       String   @db.Uuid
-  effectiveMonth String
-  label          String
-  role           String
-  fixedCents     BigInt
-  quotaCents     BigInt
-  bonusCents     BigInt
-  rampMonth      String?
-  rampEvidence   String?
-  meetingQuota   Int      @default(20)
-  salesQuota     Int      @default(4)
+  id                      String   @id @default(uuid()) @db.Uuid
+  workspaceId             String   @db.Uuid
+  memberId                String   @db.Uuid
+  effectiveMonth          String
+  label                   String
+  role                    String
+  fixedCents              BigInt
+  quotaCents              BigInt
+  bonusCents              BigInt
+  rampMonth               String?
+  rampEvidence            String?
+  meetingQuota            Int      @default(20)
+  salesQuota              Int      @default(4)
   advertisingBand60Cents  BigInt?
   advertisingBand80Cents  BigInt?
   advertisingBand100Cents BigInt?
   advertisingBonusCents   BigInt?
-  revision       Int      @default(1)
-  updatedByActorId String @db.Uuid
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  revision                Int      @default(1)
+  updatedByActorId        String   @db.Uuid
+  createdAt               DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([workspaceId, memberId, effectiveMonth])
   @@map("ote_plans")
 }
 
 model OteSale {
-  id              String   @id @default(uuid()) @db.Uuid
-  workspaceId     String   @db.Uuid
-  opportunityId   String   @db.Uuid
-  sellerMemberId  String   @db.Uuid
-  kind            String
-  acvCents        BigInt
-  selfSourced     Boolean  @default(false)
-  sdrMemberId     String?  @db.Uuid
-  evidence        String
-  revision        Int      @default(1)
-  updatedByActorId String  @db.Uuid
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  id               String   @id @default(uuid()) @db.Uuid
+  workspaceId      String   @db.Uuid
+  opportunityId    String   @db.Uuid
+  sellerMemberId   String   @db.Uuid
+  kind             String
+  acvCents         BigInt
+  selfSourced      Boolean  @default(false)
+  sdrMemberId      String?  @db.Uuid
+  evidence         String
+  revision         Int      @default(1)
+  updatedByActorId String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([workspaceId, opportunityId])
   @@index([workspaceId, sellerMemberId])
@@ -15195,16 +15196,16 @@ model OteSale {
 }
 
 model OteMeeting {
-  id              String   @id @default(uuid()) @db.Uuid
-  workspaceId     String   @db.Uuid
-  meetingId       String   @db.Uuid
-  sdrMemberId     String   @db.Uuid
-  qualified       Boolean
-  evidence        String
-  revision        Int      @default(1)
-  updatedByActorId String  @db.Uuid
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  id               String   @id @default(uuid()) @db.Uuid
+  workspaceId      String   @db.Uuid
+  meetingId        String   @db.Uuid
+  sdrMemberId      String   @db.Uuid
+  qualified        Boolean
+  evidence         String
+  revision         Int      @default(1)
+  updatedByActorId String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([workspaceId, meetingId])
   @@index([workspaceId, sdrMemberId])
@@ -15533,4 +15534,553 @@ model FathomSyncState {
 
   @@id([workspaceId, sellerKey])
   @@map("fathom_sync_states")
+}
+
+// Financeiro › Estratégia: roadmap versionado e editável (documento vivo, auditado por eventos append-only).
+model Roadmap {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceId       String    @db.Uuid
+  key               String
+  version           Int
+  title             String
+  vision            String?
+  periodStart       DateTime  @db.Date
+  periodEnd         DateTime  @db.Date
+  focusLabel        String?
+  status            String    @default("DRAFT")
+  approvedAt        DateTime? @db.Timestamptz(3)
+  approvedByActorId String?   @db.Uuid
+  revision          Int       @default(1)
+  idempotencyKey    String
+  growthPlanId      String?   @db.Uuid
+  sourceNote        String?
+  createdByActorId  String    @db.Uuid
+  updatedByActorId  String    @db.Uuid
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  horizons       RoadmapHorizon[]
+  areas          RoadmapArea[]
+  objectives     RoadmapObjective[]
+  kpis           RoadmapKpi[]
+  kpiTargets     RoadmapKpiTarget[]
+  kpiReadings    RoadmapKpiReading[]
+  initiatives    RoadmapInitiative[]
+  initiativeKpis RoadmapInitiativeKpi[]
+  dependencies   RoadmapInitiativeDependency[]
+  tasks          RoadmapTask[]
+  milestones     RoadmapMilestone[]
+  criteria       RoadmapMilestoneCriterion[]
+  decisions      RoadmapDecision[]
+  decisionLinks  RoadmapDecisionLink[]
+  risks          RoadmapRisk[]
+  riskObjectives RoadmapRiskObjective[]
+  triggers       RoadmapTrigger[]
+  triggerKpis    RoadmapTriggerKpi[]
+  checkins       RoadmapCheckin[]
+  events         RoadmapEvent[]
+  snapshots      RoadmapSnapshot[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, key, version])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, status])
+  @@map("roadmaps")
+}
+
+model RoadmapHorizon {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid
+  roadmapId   String    @db.Uuid
+  code        String
+  label       String
+  startDate   DateTime? @db.Date
+  endDate     DateTime? @db.Date
+  meaning     String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap Roadmap @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_horizons")
+}
+
+model RoadmapArea {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid
+  roadmapId   String    @db.Uuid
+  code        String
+  label       String
+  color       String
+  sortOrder   Int       @default(0)
+  archivedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap Roadmap @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_areas")
+}
+
+model RoadmapObjective {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  code             String
+  title            String
+  problem          String?
+  emoji            String?
+  color            String
+  ownerLabel       String?
+  ownerUserId      String?   @db.Uuid
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap     Roadmap                @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  kpis        RoadmapKpi[]
+  initiatives RoadmapInitiative[]
+  risks       RoadmapRiskObjective[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_objectives")
+}
+
+model RoadmapKpi {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  objectiveId      String    @db.Uuid
+  code             String
+  label            String
+  unit             String
+  direction        String
+  source           String
+  sourceRef        String?
+  sourcePeriod     String    @default("CURRENT_MONTH")
+  baselineValue    BigInt?
+  baselineSource   String?
+  baselineDate     DateTime? @db.Date
+  targetValue      BigInt?
+  targetDate       DateTime? @db.Date
+  featured         Boolean   @default(false)
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap     Roadmap                @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  objective   RoadmapObjective       @relation(fields: [workspaceId, objectiveId], references: [workspaceId, id], onDelete: Restrict)
+  targets     RoadmapKpiTarget[]
+  readings    RoadmapKpiReading[]
+  initiatives RoadmapInitiativeKpi[]
+  triggers    RoadmapTriggerKpi[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_kpis")
+}
+
+model RoadmapKpiTarget {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  roadmapId   String   @db.Uuid
+  kpiId       String   @db.Uuid
+  month       String
+  targetValue BigInt
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  roadmap Roadmap    @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  kpi     RoadmapKpi @relation(fields: [workspaceId, kpiId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, kpiId, month])
+  @@map("roadmap_kpi_targets")
+}
+
+model RoadmapKpiReading {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  roadmapId      String   @db.Uuid
+  kpiId          String   @db.Uuid
+  value          BigInt
+  measuredAt     DateTime @db.Date
+  periodLabel    String?
+  source         String?
+  note           String?
+  evidenceUrl    String?
+  actorId        String   @db.Uuid
+  idempotencyKey String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap Roadmap    @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  kpi     RoadmapKpi @relation(fields: [workspaceId, kpiId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, kpiId, measuredAt])
+  @@map("roadmap_kpi_readings")
+}
+
+model RoadmapInitiative {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  objectiveId      String    @db.Uuid
+  code             String
+  title            String
+  area             String
+  status           String
+  horizon          String
+  startDate        DateTime? @db.Date
+  endDate          DateTime? @db.Date
+  whenLabel        String?
+  ownerLabel       String?
+  ownerUserId      String?   @db.Uuid
+  why              String?
+  currentState     String?
+  nextStep         String?
+  impact           Decimal?  @db.Decimal(3, 2)
+  effort           Decimal?  @db.Decimal(3, 2)
+  priority         Int       @default(3)
+  critical         Boolean   @default(false)
+  progressBps      Int       @default(0)
+  blocker          String?
+  proposedBy       String?
+  confidence       String?
+  lastCheckinAt    DateTime? @db.Timestamptz(3)
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap    Roadmap                       @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  objective  RoadmapObjective              @relation(fields: [workspaceId, objectiveId], references: [workspaceId, id], onDelete: Restrict)
+  kpis       RoadmapInitiativeKpi[]
+  dependsOn  RoadmapInitiativeDependency[] @relation("RoadmapDependencyFrom")
+  dependents RoadmapInitiativeDependency[] @relation("RoadmapDependencyTo")
+  tasks      RoadmapTask[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@index([workspaceId, roadmapId, horizon, status])
+  @@map("roadmap_initiatives")
+}
+
+model RoadmapInitiativeKpi {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @db.Uuid
+  roadmapId    String   @db.Uuid
+  initiativeId String   @db.Uuid
+  kpiId        String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap    Roadmap           @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  initiative RoadmapInitiative @relation(fields: [workspaceId, initiativeId], references: [workspaceId, id], onDelete: Restrict)
+  kpi        RoadmapKpi        @relation(fields: [workspaceId, kpiId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, initiativeId, kpiId])
+  @@map("roadmap_initiative_kpis")
+}
+
+model RoadmapInitiativeDependency {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @db.Uuid
+  roadmapId    String   @db.Uuid
+  initiativeId String   @db.Uuid
+  dependsOnId  String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap    Roadmap           @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  initiative RoadmapInitiative @relation("RoadmapDependencyFrom", fields: [workspaceId, initiativeId], references: [workspaceId, id], onDelete: Restrict)
+  dependsOn  RoadmapInitiative @relation("RoadmapDependencyTo", fields: [workspaceId, dependsOnId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, initiativeId, dependsOnId])
+  @@map("roadmap_initiative_dependencies")
+}
+
+model RoadmapTask {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  initiativeId     String    @db.Uuid
+  title            String
+  done             Boolean   @default(false)
+  doneAt           DateTime? @db.Timestamptz(3)
+  ownerLabel       String?
+  dueDate          DateTime? @db.Date
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap    Roadmap           @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  initiative RoadmapInitiative @relation(fields: [workspaceId, initiativeId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, initiativeId, sortOrder])
+  @@map("roadmap_tasks")
+}
+
+model RoadmapMilestone {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceId       String    @db.Uuid
+  roadmapId         String    @db.Uuid
+  code              String
+  title             String
+  date              DateTime  @db.Date
+  ifMissed          String?
+  status            String    @default("PENDENTE")
+  reviewedAt        DateTime? @db.Timestamptz(3)
+  reviewNote        String?
+  reviewedByActorId String?   @db.Uuid
+  sortOrder         Int       @default(0)
+  archivedAt        DateTime? @db.Timestamptz(3)
+  createdByActorId  String    @db.Uuid
+  updatedByActorId  String    @db.Uuid
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap  Roadmap                     @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  criteria RoadmapMilestoneCriterion[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_milestones")
+}
+
+model RoadmapMilestoneCriterion {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid
+  roadmapId   String    @db.Uuid
+  milestoneId String    @db.Uuid
+  text        String
+  kpiId       String?   @db.Uuid
+  met         Boolean?
+  metNote     String?
+  sortOrder   Int       @default(0)
+  archivedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap   Roadmap          @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  milestone RoadmapMilestone @relation(fields: [workspaceId, milestoneId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@map("roadmap_milestone_criteria")
+}
+
+model RoadmapDecision {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  code             String
+  title            String
+  ownerLabel       String?
+  dueDate          DateTime? @db.Date
+  status           String    @default("ABERTA")
+  outcome          String?
+  decidedAt        DateTime? @db.Timestamptz(3)
+  decidedByActorId String?   @db.Uuid
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap Roadmap               @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  links   RoadmapDecisionLink[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_decisions")
+}
+
+model RoadmapDecisionLink {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @db.Uuid
+  roadmapId    String   @db.Uuid
+  decisionId   String   @db.Uuid
+  initiativeId String?  @db.Uuid
+  objectiveId  String?  @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap  Roadmap         @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  decision RoadmapDecision @relation(fields: [workspaceId, decisionId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, decisionId])
+  @@map("roadmap_decision_links")
+}
+
+model RoadmapRisk {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  code             String
+  title            String
+  severity         String
+  likelihood       String?
+  mitigation       String?
+  status           String    @default("ABERTO")
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap    Roadmap                @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  objectives RoadmapRiskObjective[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_risks")
+}
+
+model RoadmapRiskObjective {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  roadmapId   String   @db.Uuid
+  riskId      String   @db.Uuid
+  objectiveId String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap   Roadmap          @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  risk      RoadmapRisk      @relation(fields: [workspaceId, riskId], references: [workspaceId, id], onDelete: Restrict)
+  objective RoadmapObjective @relation(fields: [workspaceId, objectiveId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, riskId, objectiveId])
+  @@map("roadmap_risk_objectives")
+}
+
+model RoadmapTrigger {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  roadmapId        String    @db.Uuid
+  code             String
+  front            String
+  accelerateRule   String?
+  holdRule         String?
+  state            String    @default("SEM_BASE")
+  stateNote        String?
+  stateUpdatedAt   DateTime? @db.Timestamptz(3)
+  sortOrder        Int       @default(0)
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdByActorId String    @db.Uuid
+  updatedByActorId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  roadmap Roadmap             @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  kpis    RoadmapTriggerKpi[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, roadmapId, code])
+  @@map("roadmap_triggers")
+}
+
+model RoadmapTriggerKpi {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  roadmapId   String   @db.Uuid
+  triggerId   String   @db.Uuid
+  kpiId       String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap Roadmap        @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+  trigger RoadmapTrigger @relation(fields: [workspaceId, triggerId], references: [workspaceId, id], onDelete: Restrict)
+  kpi     RoadmapKpi     @relation(fields: [workspaceId, kpiId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, triggerId, kpiId])
+  @@map("roadmap_trigger_kpis")
+}
+
+model RoadmapCheckin {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  roadmapId      String   @db.Uuid
+  entityType     String
+  entityId       String   @db.Uuid
+  note           String
+  statusFrom     String?
+  statusTo       String?
+  progressFrom   Int?
+  progressTo     Int?
+  evidenceUrl    String?
+  actorId        String   @db.Uuid
+  idempotencyKey String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap Roadmap @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, entityType, entityId, createdAt])
+  @@map("roadmap_checkins")
+}
+
+model RoadmapEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  roadmapId      String   @db.Uuid
+  sequence       Int
+  entityType     String
+  entityId       String   @db.Uuid
+  entityCode     String?
+  action         String
+  diff           Json
+  afterApproval  Boolean  @default(false)
+  actorId        String   @db.Uuid
+  idempotencyKey String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap Roadmap @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@unique([workspaceId, roadmapId, sequence])
+  @@index([workspaceId, roadmapId, entityType, entityId])
+  @@index([workspaceId, roadmapId, at])
+  @@map("roadmap_events")
+}
+
+model RoadmapSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  roadmapId      String   @db.Uuid
+  kind           String
+  label          String
+  payload        Json
+  actorId        String   @db.Uuid
+  idempotencyKey String
+  takenAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  roadmap Roadmap @relation(fields: [workspaceId, roadmapId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, roadmapId, takenAt])
+  @@map("roadmap_snapshots")
 }

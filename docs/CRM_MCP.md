@@ -164,6 +164,10 @@ pelo Git e com permissão 0600. Não cole tokens em prompts, logs ou commits.
 | `consultar_metas_financeiras` | Métricas, metas e remuneração comercial da competência `month` (`YYYY-MM`) | `crm:read` |
 | `consultar_metas_forecasting` | Plano de crescimento publicado: premissas, metas, realizado do mês (`month`) e status por linha; exige `growthplan.read` | `crm:read` |
 | `consultar_forecast_semestral` | Forecast do semestre: plano × projeção, veredito, alavancas e snapshots; exige `growthplan.read` | `crm:read` |
+| `consultar_roadmap` | Roadmap estratégico (Financeiro › Estratégia): objetivos com progresso, KPIs × meta, foco da semana, o que correr atrás e próximo marco; exige `roadmap.read` | `crm:read` |
+| `listar_iniciativas_roadmap` | Iniciativas filtradas por objetivo, área, status, horizonte, saúde e dono, com paginação; exige `roadmap.read` | `crm:read` |
+| `detalhar_iniciativa_roadmap` | Uma iniciativa por `code` (ex.: `T17`): KPIs, dependências, decisões, tarefas, check-ins e histórico; exige `roadmap.read` | `crm:read` |
+| `consultar_marcos_roadmap` | Marcos com data, critérios (automáticos pelo KPI ou manuais), revisão e plano B; exige `roadmap.read` | `crm:read` |
 | `consultar_logs_operacionais` | Telemetria persistida: operação, resultado, duração, correlação, período e paginação | `operations:read` |
 | `consultar_alertas_incidentes` | Alertas e incidentes persistidos, com paginação | `operations:read` |
 

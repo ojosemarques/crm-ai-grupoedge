@@ -27,6 +27,7 @@ import { getMetaNativeService } from "@/modules/acquisition-api/application/meta
 import { getLeadAdAttributionService } from "@/modules/marketing/application/lead-ad-attribution-service";
 import { getGrowthPlanService } from "@/modules/growth-plan/application/growth-plan-service";
 import { getFathomService } from "@/modules/fathom/application/fathom-service";
+import { getRoadmapService } from "@/modules/roadmap/application/roadmap-service";
 import type { ApplicationConfig } from "@/shared/core/config/application-config";
 import { getDatabaseClient } from "@/shared/core/database/client";
 
@@ -94,6 +95,8 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
         { key: "growth-forecast-snapshot", processNext: getGrowthPlanService().processMonthlySnapshot },
         // Fathom: reconcilia calls gravadas (rede de segurança do webhook) a cada hora e aplica a retenção.
         { key: "fathom-sync", processNext: getFathomService().processNext },
+        // Foto automática do roadmap no 1º dia útil de cada mês (idempotente: roadmapId:auto:AAAA-MM).
+        { key: "roadmap-snapshot", processNext: getRoadmapService().processMonthlySnapshot },
       ],
     }),
   });

@@ -40,6 +40,8 @@ import { getOpportunityService } from "@/modules/opportunities/application/oppor
 import { getSalesGateService } from "@/modules/opportunities/application/sales-gate-service";
 import { monthSchema } from "@/modules/ote/domain/ote-calculator";
 import { getRealtimeDashboardService } from "@/modules/realtime-dashboard/application/realtime-dashboard-service";
+import { getRoadmapService } from "@/modules/roadmap/application/roadmap-service";
+import { horizonCodes, initiativeStatuses } from "@/modules/roadmap/domain/roadmap-contracts";
 import { realtimePeriodQuerySchema } from "@/modules/realtime-dashboard/domain/realtime-period-filter";
 import { getAuthorizationService } from "@/modules/users/permissions/authorization-service";
 import { PermissionKeys } from "@/modules/users/permissions/permission-keys";
@@ -387,6 +389,17 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
   add("consultar_forecast_semestral", "crm:read", "Forecast do semestre do plano de crescimento: plano × projeção por linha, veredito (dentro do plano, atenção, fora do plano), alavancas e snapshots congelados. Exige growthplan.read.", z.object({
     plan: z.string().trim().min(3).max(80).optional(), version: z.number().int().positive().optional(),
   }).strict(), (input) => readCrmMcpGrowthForecast(context, input));
+  add("consultar_roadmap", "crm:read", "Financeiro > Estratégia: roadmap ativo (visão, objetivos com progresso e saúde, KPIs com valor atual × meta e meta proporcional de hoje, contagens por status, horizonte e saúde, foco da semana, o que correr atrás, próximo marco e decisões abertas). Só números agregados. Exige roadmap.read.", z.object({
+    key: z.string().trim().min(3).max(80).optional(), version: z.number().int().positive().optional(),
+  }).strict(), (input) => getRoadmapService().mcpSummary(context, input));
+  add("listar_iniciativas_roadmap", "crm:read", "Iniciativas do roadmap com filtros (objetivo O1…, área, status, horizonte AGORA/PROXIMO/DEPOIS, saúde RED/YELLOW/GREEN/NO_DATE/DONE, dono) e paginação. Cada item traz status, prazo, dono, progresso, saúde com motivos e próximo passo. Exige roadmap.read.", z.object({
+    objective: z.string().trim().min(1).max(20).optional(), area: z.string().trim().min(2).max(40).optional(), status: z.enum(initiativeStatuses).optional(),
+    horizon: z.enum(horizonCodes).optional(), health: z.enum(["RED", "YELLOW", "GREEN", "NO_DATE", "DONE"]).optional(), owner: z.string().trim().min(1).max(80).optional(), ...paging,
+  }).strict(), (input) => getRoadmapService().mcpInitiatives(context, input));
+  add("detalhar_iniciativa_roadmap", "crm:read", "Uma iniciativa do roadmap pelo código (ex.: T17): porquê, plano, tarefas, KPIs que move com valor atual, dependências, decisões ligadas, check-ins e histórico de mudanças (quem, quando, antes → depois). Exige roadmap.read.", z.object({
+    code: z.string().trim().min(2).max(20),
+  }).strict(), ({ code }) => getRoadmapService().mcpInitiative(context, code));
+  add("consultar_marcos_roadmap", "crm:read", "Marcos do roadmap (M1…M5 e checkpoint de abril) com data, dias que faltam, critérios (avaliados pelo KPI quando ligados), status e revisão. Exige roadmap.read.", z.object({}).strict(), () => getRoadmapService().mcpMilestones(context));
   add("consultar_logs_operacionais", "operations:read", "Telemetria persistida pelo CRM, paginada e sanitizada; não inclui stdout/stderr da hospedagem.", z.object({ ...rangeShape, operation: text.optional(), ...paging }).strict(), async (input) => {
     assertCrmMcpPeriod(input);
     await getAuthorizationService().assertAuthorized(context, PermissionKeys.OPERATIONS_READ, { workspaceId: context.workspaceId, resourceType: "Operations" });
