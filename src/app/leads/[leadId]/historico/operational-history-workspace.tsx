@@ -15,6 +15,7 @@ import { ScoringWorkspace } from "@/app/leads/[leadId]/historico/scoring-workspa
 import { LeadStageWorkspace } from "@/app/leads/[leadId]/historico/lead-stage-workspace";
 import { LeadProposalPanel } from "@/components/leads/lead-proposal-panel";
 import { LeadMeetingsWorkspace } from "@/app/leads/[leadId]/historico/lead-meetings-workspace";
+import { LeadTranscriptsPanel } from "@/modules/fathom/ui/lead-transcripts-panel";
 import { LeadOpportunitiesWorkspace } from "@/app/leads/[leadId]/historico/lead-opportunities-workspace";
 import { LeadSalePanel } from "@/components/opportunities/lead-sale-preparation-panel";
 import type { LeadCardOperations } from "@/modules/leads/domain/lead-card-contracts";
@@ -55,6 +56,7 @@ type NextQueueLead = Readonly<{
 
 type TabKey =
   | "summary"
+  | "transcripts"
   | "identity"
   | "qualification"
   | "timeline"
@@ -160,6 +162,7 @@ const contactPointLabels: Readonly<Record<ContactPointView["type"], string>> = {
 const tabs: readonly Readonly<{ key: TabKey; label: string }>[] = [
   { key: "timeline", label: "Atividades" },
   { key: "summary", label: "Resumo" },
+  { key: "transcripts", label: "Transcrição" },
   { key: "identity", label: "Contato" },
   { key: "qualification", label: "Qualificação" },
   { key: "meetings", label: "Reuniões" },
@@ -1597,6 +1600,11 @@ export function OperationalHistoryWorkspace({
 
       {activeTab === "qualification" ? (
         <FreeQualificationWorkspace initialScreen={initialQualifications} onCommitted={refresh} />
+      ) : null}
+      {activeTab === "transcripts" ? (
+        <div aria-labelledby="tab-transcripts" id="panel-transcripts" role="tabpanel">
+          <LeadTranscriptsPanel leadId={operations.lead.id} />
+        </div>
       ) : null}
       {activeTab === "meetings" ? <LeadMeetingsWorkspace screen={meetings} onCommitted={refreshMeetingOperations} /> : null}
       {showOpportunities && activeTab === "opportunity" ? (

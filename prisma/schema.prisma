@@ -2713,6 +2713,7 @@ model Workspace {
   catalogBundleLines           CatalogBundleLine[]
   offerLines                   OfferLine[]
   meetings                     Meeting[]
+  fathomRecordings             FathomRecording[]
   meetingHistory               MeetingHistory[]
   activities                   Activity[]
   tasks                        Task[]
@@ -4502,6 +4503,7 @@ model Lead {
   opportunityOutcomeSnapshots OpportunityOutcomeSnapshot[]
   opportunities               Opportunity[]
   meetings                    Meeting[]
+  fathomRecordings            FathomRecording[]
   meetingHistory              MeetingHistory[]
   activities                  Activity[]
   tasks                       Task[]
@@ -6778,6 +6780,7 @@ model Meeting {
   googleCalendarLink  GoogleCalendarEventLink?
   transcriptArtifacts MeetingTranscriptArtifact[]
   participants        MeetingParticipant[]
+  fathomRecordings    FathomRecording[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, ownerMemberId, status, startsAt])
@@ -15471,4 +15474,63 @@ model GrowthForecastSnapshot {
   @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, planId, asOf])
   @@map("growth_forecast_snapshots")
+}
+
+/// Gravação/transcrição de call de vendas recebida do Fathom (webhook ou sincronização).
+/// matchStatus: MATCHED (vinculada ao lead), UNMATCHED (fila de vínculo manual), IGNORED (sem cliente/no-show).
+model FathomRecording {
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @db.Uuid
+  recordingId      BigInt
+  sellerKey        String
+  ownerMemberId    String    @db.Uuid
+  title            String
+  meetingUrl       String?
+  fathomUrl        String?
+  shareUrl         String?
+  recordedByEmail  String?
+  language         String?
+  scheduledStartAt DateTime? @db.Timestamptz(3)
+  scheduledEndAt   DateTime? @db.Timestamptz(3)
+  recordingStartAt DateTime? @db.Timestamptz(3)
+  recordingEndAt   DateTime? @db.Timestamptz(3)
+  invitees         Json      @default("[]")
+  transcript       Json      @default("[]")
+  summaryMarkdown  String?   @db.Text
+  actionItems      Json      @default("[]")
+  speakerCount     Int       @default(0)
+  matchStatus      String    @default("UNMATCHED")
+  matchMethod      String?
+  ignoredReason    String?
+  leadId           String?   @db.Uuid
+  meetingId        String?   @db.Uuid
+  matchedAt        DateTime? @db.Timestamptz(3)
+  matchedByActorId String?   @db.Uuid
+  receivedVia      String    @default("WEBHOOK")
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lead      Lead?     @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: Restrict)
+  meeting   Meeting?  @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, recordingId])
+  @@index([workspaceId, leadId, recordingStartAt])
+  @@index([workspaceId, matchStatus, createdAt])
+  @@index([workspaceId, ownerMemberId, createdAt])
+  @@map("fathom_recordings")
+}
+
+/// Estado da sincronização periódica com a API do Fathom, por vendedor.
+model FathomSyncState {
+  workspaceId   String    @db.Uuid
+  sellerKey     String
+  lastAttemptAt DateTime? @db.Timestamptz(3)
+  lastSuccessAt DateTime? @db.Timestamptz(3)
+  lastError     String?
+  lastPurgeAt   DateTime? @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@id([workspaceId, sellerKey])
+  @@map("fathom_sync_states")
 }
