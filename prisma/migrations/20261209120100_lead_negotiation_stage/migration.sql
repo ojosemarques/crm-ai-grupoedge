@@ -3,6 +3,25 @@
 
 BEGIN;
 
+-- O índice único (workspaceId, pipelineId, position) é verificado linha a linha:
+-- primeiro desloca as etapas finais para posições temporárias livres.
+UPDATE "pipeline_stages" stage
+SET
+  "position" = stage."position" + 1000,
+  "updatedAt" = CURRENT_TIMESTAMP
+FROM "pipelines" pipeline
+WHERE pipeline."id" = stage."pipelineId"
+  AND pipeline."workspaceId" = stage."workspaceId"
+  AND pipeline."entityType" = 'LEAD'::"PipelineEntityType"
+  AND pipeline."name" IN ('Prospecção Ativa', 'Anúncios')
+  AND pipeline."deletedAt" IS NULL
+  AND stage."deletedAt" IS NULL
+  AND stage."stableKey" IN (
+    'active-prospecting.client',
+    'active-prospecting.closed-no-response',
+    'active-prospecting.discarded'
+  );
+
 UPDATE "pipeline_stages" stage
 SET
   "position" = CASE stage."stableKey"
