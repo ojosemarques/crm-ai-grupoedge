@@ -722,6 +722,7 @@ describe("agenda interna e reuniões", () => {
       "Noshow",
       "Reunião feita",
       "Proposta",
+      "Em negociação",
       "Cliente",
       "Encerrado — sem retorno",
       "Descartado",

@@ -17,6 +17,7 @@ export const leadStageCodes = [
   "MEETING_NO_SHOW",
   "MEETING_COMPLETED",
   "PROPOSAL",
+  "NEGOTIATION",
   "CLIENT",
 ] as const;
 
@@ -32,6 +33,7 @@ export const leadStageLabels: Readonly<Record<LeadStageCode, string>> = {
   MEETING_NO_SHOW: "Noshow",
   MEETING_COMPLETED: "Reunião feita",
   PROPOSAL: "Proposta",
+  NEGOTIATION: "Em negociação",
   CLIENT: "Cliente",
   NURTURING: "Nutrição",
   DISQUALIFIED: "Desqualificado",
@@ -53,6 +55,7 @@ export type StageTransitionOption = Readonly<{
   correctionBlockReason: string | null;
   requiresConfirmation: boolean;
   requiresDisqualificationReason: boolean;
+  requiresDealDetails: boolean;
 }>;
 
 export type LeadPipelineCard = Readonly<{
@@ -70,6 +73,7 @@ export type LeadPipelineCard = Readonly<{
   nextActionAt: string | null;
   nextActionDescription: string | null;
   pactoReady: boolean;
+  dealValueCents: string | null;
 }>;
 
 export type LeadPipelineStageColumn = Readonly<{
@@ -102,6 +106,14 @@ export type LeadPipelineStagePage = Readonly<{
   leads: readonly LeadPipelineCard[];
 }>;
 
+export type LeadDealSnapshot = Readonly<{
+  valueCents: string | null;
+  expectedCloseAt: string | null;
+  summary: string | null;
+  returnAt: string | null;
+  updatedAt: string | null;
+}>;
+
 export type LeadPipelineState = Readonly<{
   leadId: string;
   pipelineName: string;
@@ -115,6 +127,7 @@ export type LeadPipelineState = Readonly<{
   updatedAt: string;
   hasNextAction: boolean;
   pactoReady: boolean;
+  deal: LeadDealSnapshot;
   canWrite: boolean;
   canCorrect: boolean;
   disqualificationReasons: readonly Readonly<{ id: string; name: string }>[];

@@ -12,6 +12,8 @@ import {
   type AdvertisingView,
 } from "@/app/anuncios/advertising-workspace";
 import { PreSalesPipelineWorkspace } from "@/app/pipeline/pre-sales-pipeline-workspace";
+import { NegotiationWorkspace } from "@/app/pipeline/negotiation-workspace";
+import { getNegotiationWorkspaceService, type NegotiationScreen } from "@/modules/pipelines/application/negotiation-workspace-service";
 import { PageHeader } from "@/components/layout/page-header";
 import { getAdvertisingWorkspaceService } from "@/modules/advertising/application/advertising-workspace-service";
 import { requirePageAuthentication } from "@/modules/auth/http/authentication-guards";
@@ -53,8 +55,15 @@ export default async function AdvertisingPage({ searchParams }: Readonly<{ searc
   let pipelineError: string | null = null;
   let pipelineScreen = null;
   let workspaceScreen = null;
+  let negotiationScreen: NegotiationScreen | null = null;
   try {
-    if (view === "pipeline") {
+    if (view === "negotiation") {
+      negotiationScreen = await getNegotiationWorkspaceService().getScreen(context, {
+        pipelineId: pipeline.id,
+        ...(first(params.month) ? { month: first(params.month) } : {}),
+        ...(first(params.owner) ? { owner: first(params.owner) } : {}),
+      });
+    } else if (view === "pipeline") {
       pipelineScreen = await getPreSalesPipelineService().getScreen(context, {
         pipelineId: pipeline.id,
         q: first(params.q),
@@ -84,6 +93,9 @@ export default async function AdvertisingPage({ searchParams }: Readonly<{ searc
     if (error instanceof ApplicationError && error.code === "INVALID_INPUT" && view === "metrics") {
       redirect("/anuncios?view=metrics&metricsPreset=LAST_30_DAYS");
     }
+    if (error instanceof ApplicationError && error.code === "INVALID_INPUT" && view === "negotiation") {
+      redirect("/anuncios?view=negotiation");
+    }
     if (error instanceof ApplicationError && error.code === "INVALID_INPUT" && view === "pipeline") {
       pipelineError = "Filtro inválido. Confira as datas e informe um período válido.";
     } else {
@@ -98,6 +110,7 @@ export default async function AdvertisingPage({ searchParams }: Readonly<{ searc
       <AdvertisingNav active={view} />
       {pipelineError ? <p role="alert">{pipelineError} <Link href="/anuncios?view=pipeline">Limpar filtros</Link></p> : null}
       {view === "pipeline" && pipelineScreen ? <PreSalesPipelineWorkspace basePath="/anuncios" fixedQuery={{ view: "pipeline" }} initialView="board" key={pipelineScreen.pipelineId} screen={pipelineScreen} showArrivalFilter showGenderFilter showPhoneTypeFilter showStateFilter showSubmissionDetails /> : null}
+      {view === "negotiation" && negotiationScreen ? <NegotiationWorkspace basePath="/anuncios" screen={negotiationScreen} /> : null}
       {view === "stock" && workspaceScreen ? <AdvertisingStock screen={workspaceScreen} /> : null}
       {view === "activities" && workspaceScreen ? <AdvertisingActivities screen={workspaceScreen} /> : null}
       {view === "activities" ? <CommercialHistory basePath="/anuncios" context={context} params={params} pipelineName="Anúncios" /> : null}

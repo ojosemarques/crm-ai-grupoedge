@@ -299,7 +299,7 @@ export function createConversionFeedbackService(options: Options) {
           enteredAt: { gte: new Date(now.getTime() - META_STAGE_RECOVERY_LOOKBACK_MS), lte: now },
           leadId: { not: null },
           pipeline: { name: ADVERTISING_PIPELINE_NAME },
-          stage: { leadStageCode: { in: ["MEETING_SCHEDULED", "MEETING_COMPLETED", "PROPOSAL"] } },
+          stage: { leadStageCode: { in: ["MEETING_SCHEDULED", "MEETING_COMPLETED", "PROPOSAL", "NEGOTIATION"] } },
           lead: { is: { deletedAt: null, contactId: { not: null } } },
         },
         orderBy: [{ enteredAt: "asc" }, { id: "asc" }],
@@ -411,7 +411,7 @@ export function createConversionFeedbackService(options: Options) {
       if (await tx.auditLog.findFirst({ where: { workspaceId, action, entityId: leadId }, select: { id: true } })) return { status: "ALREADY_EVALUATED" };
       const now = options.now();
       const [lead, actor, transition] = await Promise.all([
-        tx.lead.findFirst({ where: { id: leadId, workspaceId, deletedAt: null, pipeline: { name: ADVERTISING_PIPELINE_NAME }, currentStage: { leadStageCode: { in: ["MEETING_COMPLETED", "PROPOSAL"] } } }, select: { contactId: true } }),
+        tx.lead.findFirst({ where: { id: leadId, workspaceId, deletedAt: null, pipeline: { name: ADVERTISING_PIPELINE_NAME }, currentStage: { leadStageCode: { in: ["MEETING_COMPLETED", "PROPOSAL", "NEGOTIATION"] } } }, select: { contactId: true } }),
         tx.actor.findFirst({ where: { workspaceId, type: "SYSTEM" }, select: { id: true } }),
         tx.stageHistory.findFirst({
           where: { workspaceId, leadId, pipeline: { name: ADVERTISING_PIPELINE_NAME }, stage: { leadStageCode: "MEETING_COMPLETED" }, enteredAt: { gte: new Date(now.getTime() - 6 * 86_400_000), lte: now } },

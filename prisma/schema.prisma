@@ -766,6 +766,7 @@ enum LeadPipelineStageCode {
   MEETING_NO_SHOW
   MEETING_COMPLETED
   PROPOSAL
+  NEGOTIATION
   CLIENT
   NURTURING
   DISQUALIFIED
@@ -4470,6 +4471,10 @@ model Lead {
   nextActionTaskId           String?           @db.Uuid
   nextActionAt               DateTime?         @db.Timestamptz(3)
   nextActionDescription      String?
+  dealValueCents             BigInt?
+  dealExpectedCloseAt        DateTime?         @db.Timestamptz(3)
+  dealSummary                String?
+  dealUpdatedAt              DateTime?         @db.Timestamptz(3)
   createdByActorId           String            @db.Uuid
   updatedByActorId           String            @db.Uuid
   createdAt                  DateTime          @default(now()) @db.Timestamptz(3)

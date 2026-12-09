@@ -65,11 +65,12 @@ describe("workspace de Anúncios", () => {
       "Noshow",
       "Reunião feita",
       "Proposta",
+      "Em negociação",
       "Cliente",
       "Encerrado — sem retorno",
       "Descartado",
     ]);
-    expect(pipeline.transitions).toHaveLength(23);
+    expect(pipeline.transitions).toHaveLength(30);
     await expect(database.lead.count({ where: { workspaceId, pipelineId: pipeline.id } })).resolves.toBe(0);
 
     const service = createAdvertisingWorkspaceService({ database, authorization, now: () => now });
@@ -147,6 +148,11 @@ describe("workspace de Anúncios", () => {
     await expect(stages.transition(context, {
       leadId: intake.leadId, targetStageId: pipeline.stages.find((stage) => stage.leadStageCode === "PROPOSAL")!.id,
       expectedUpdatedAt: before.updatedAt, origin: "LEAD_CARD",
+    })).rejects.toMatchObject({ code: "DEAL_DETAILS_REQUIRED" });
+    await expect(stages.transition(context, {
+      leadId: intake.leadId, targetStageId: pipeline.stages.find((stage) => stage.leadStageCode === "PROPOSAL")!.id,
+      expectedUpdatedAt: before.updatedAt, origin: "LEAD_CARD",
+      deal: { returnAt: "2026-12-01T10:00", valueCents: 350000, summary: "Proposta enviada ao gabinete." },
     })).resolves.toMatchObject({ toStageCode: "PROPOSAL" });
     const history = createOperationalHistoryService({ database, authorization, now: () => now });
     const payload = { leadId: intake.leadId, name: "Plano de mandato", amountCents: 350000,

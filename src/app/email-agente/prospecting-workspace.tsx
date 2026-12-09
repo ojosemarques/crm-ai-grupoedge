@@ -4,11 +4,11 @@ import type { getProspectingWorkspaceService } from "@/modules/prospecting/appli
 import styles from "@/app/email-agente/prospecting-workspace.module.css";
 import { ProspectingSettingsActions } from "@/app/email-agente/prospecting-settings-actions";
 
-export const prospectingViews = ["pipeline", "stock", "activities", "metrics"] as const;
+export const prospectingViews = ["pipeline", "negotiation", "stock", "activities", "metrics"] as const;
 export type ProspectingView = (typeof prospectingViews)[number];
 type Screen = Awaited<ReturnType<ReturnType<typeof getProspectingWorkspaceService>["getScreen"]>>;
 
-const viewLabels: Record<ProspectingView, string> = { pipeline: "Pipeline", stock: "Estoque", activities: "Atividades", metrics: "Métricas" };
+const viewLabels: Record<ProspectingView, string> = { pipeline: "Pipeline", negotiation: "Em negociação", stock: "Estoque", activities: "Atividades", metrics: "Métricas" };
 const statusLabels: Record<string, string> = { RECEIVED: "Recebido", REVIEW_REQUIRED: "Revisão", READY: "Pronto", REJECTED: "Rejeitado", PLANNED: "Planejado", RELEASED: "Liberado", PENDING_D1: "Gate D1", ACTIVE: "Ativa", PAUSED: "Pausada", CONVERSATION_STARTED: "Conversa", MEETING_SCHEDULED: "Reunião", CLOSED_NO_RESPONSE: "Sem retorno", DISCARDED: "Descartada" };
 const channelLabels: Readonly<Record<string, string>> = { CALL: "Ligação", WHATSAPP: "WhatsApp", INSTAGRAM_MESSAGE: "Mensagem no Instagram", INSTAGRAM_FOLLOW: "Seguir no Instagram" };
 const resultLabels: Readonly<Record<string, string>> = { CONNECTED: "Conectou", CALLBACK_REQUESTED: "Pediu retorno", WHATSAPP_SHARED: "Passou contato/WhatsApp", NO_ANSWER: "Não atendeu", BUSY: "Ocupado", VOICEMAIL: "Caixa postal", WRONG_NUMBER: "Número incorreto", CHANNEL_UNAVAILABLE: "Canal indisponível", NO_WHATSAPP: "Não tem WhatsApp", OTHER: "Outro", SENT: "Enviada", FAILED: "Falhou", PROFILE_NOT_FOUND: "Perfil não encontrado", COMPLETED: "Concluído", ALREADY_FOLLOWING: "Já seguia", SEM_RESULTADO: "Sem resultado" };

@@ -13,7 +13,7 @@ export function metaConversionEventId(input: Readonly<{ workspaceId: string; con
 
 export function metaAdvertisingStageEvent(stage: string | null): "Schedule" | "MeetingAttended" | null {
   if (stage === "MEETING_SCHEDULED") return "Schedule";
-  if (stage === "MEETING_COMPLETED" || stage === "PROPOSAL") return "MeetingAttended";
+  if (stage === "MEETING_COMPLETED" || stage === "PROPOSAL" || stage === "NEGOTIATION") return "MeetingAttended";
   return null;
 }
 

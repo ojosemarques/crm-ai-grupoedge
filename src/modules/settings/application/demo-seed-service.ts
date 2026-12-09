@@ -161,6 +161,7 @@ const pipelineDefinitions = [
       ["active-prospecting.meeting-no-show", "Noshow", "OPEN", "MEETING_NO_SHOW", null],
       ["active-prospecting.meeting-completed", "Reunião feita", "OPEN", "MEETING_COMPLETED", null],
       ["active-prospecting.proposal", "Proposta", "OPEN", "PROPOSAL", null],
+      ["active-prospecting.negotiation", "Em negociação", "OPEN", "NEGOTIATION", null],
       ["active-prospecting.client", "Cliente", "WON", "CLIENT", null],
       ["active-prospecting.closed-no-response", "Encerrado — sem retorno", "LOST", "NURTURING", null],
       ["active-prospecting.discarded", "Descartado", "LOST", "DISQUALIFIED", null],
@@ -173,7 +174,9 @@ const pipelineDefinitions = [
       ["MEETING_SCHEDULED", "MEETING_NO_SHOW"], ["MEETING_SCHEDULED", "MEETING_COMPLETED"],
       ["MEETING_NO_SHOW", "MEETING_SCHEDULED"], ["MEETING_NO_SHOW", "MEETING_COMPLETED"],
       ["MEETING_COMPLETED", "MEETING_SCHEDULED"], ["MEETING_COMPLETED", "MEETING_NO_SHOW"], ["MEETING_COMPLETED", "PROPOSAL"],
-      ["PROPOSAL", "CLIENT"], ["PROPOSAL", "MEETING_SCHEDULED"], ["PROPOSAL", "NURTURING"], ["PROPOSAL", "DISQUALIFIED"],
+      ["MEETING_COMPLETED", "NEGOTIATION"],
+      ["PROPOSAL", "NEGOTIATION"], ["PROPOSAL", "CLIENT"], ["PROPOSAL", "MEETING_SCHEDULED"], ["PROPOSAL", "NURTURING"], ["PROPOSAL", "DISQUALIFIED"],
+      ["NEGOTIATION", "CLIENT"], ["NEGOTIATION", "PROPOSAL"], ["NEGOTIATION", "MEETING_SCHEDULED"], ["NEGOTIATION", "NURTURING"], ["NEGOTIATION", "DISQUALIFIED"],
     ],
   },
   {

@@ -13,6 +13,7 @@ import { AccessibleDialog } from "@/components/ui/accessible-dialog";
 import { InstantPipelineFilterForm } from "@/components/pipelines/instant-pipeline-filter-form";
 import { useTouchPipelineControls } from "@/components/pipelines/use-touch-pipeline-controls";
 import { LeadFormResponseDetails } from "@/components/leads/lead-form-response-details";
+import { LeadDealDialog, LeadDealFields, readLeadDealForm, type LeadDealPayload } from "@/components/pipelines/lead-deal-dialog";
 import type { LeadCardOperations } from "@/modules/leads/domain/lead-card-contracts";
 import type {
   LeadPipelineCard,
@@ -37,6 +38,10 @@ async function responseResult<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => ({}))) as { error?: { message?: string }; result?: unknown };
   if (!response.ok) throw new Error(body.error?.message ?? "Não foi possível alterar a etapa.");
   return body.result as T;
+}
+
+function dealMoney(cents: string) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(Number(cents) / 100);
 }
 
 function allCards(stages: readonly LeadPipelineStageColumn[]) {
@@ -226,6 +231,8 @@ export function PreSalesPipelineWorkspace({
   const [selectedLeadState, setSelectedLeadState] = useState<LeadPipelineState | null>(null);
   const [selectedLeadOperations, setSelectedLeadOperations] = useState<LeadCardOperations | null>(null);
   const [requestedStageId, setRequestedStageId] = useState<string>("");
+  const [dealRequest, setDealRequest] = useState<Readonly<{ lead: LeadPipelineCard; state: LeadPipelineState; option: StageTransitionOption }> | null>(null);
+  const [drawerNow] = useState(() => new Date());
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
   const [dropStageId, setDropStageId] = useState<string | null>(null);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
@@ -354,8 +361,9 @@ export function PreSalesPipelineWorkspace({
       confirmed: boolean;
       disqualificationReasonId?: string | null;
       origin: "PIPELINE_BOARD" | "PIPELINE_LIST";
+      deal?: LeadDealPayload;
     }>,
-  ) {
+  ): Promise<string | null> {
     const previousStages = stages;
     setStages(movePipelineCard(stages, lead, state.currentStageId, option.stageId, option.name));
     setPending(true);
@@ -377,9 +385,14 @@ export function PreSalesPipelineWorkspace({
       setSelectedLeadState(null);
       setSelectedLeadOperations(null);
       setRequestedStageId("");
+      setDealRequest(null);
+      if (data.deal) startRefresh(() => router.refresh());
+      return null;
     } catch (error) {
       setStages(previousStages);
-      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Falha inesperada." });
+      const message = error instanceof Error ? error.message : "Falha inesperada.";
+      setNotice({ kind: "error", message });
+      return message;
     } finally {
       setPending(false);
     }
@@ -392,7 +405,13 @@ export function PreSalesPipelineWorkspace({
     const managerCorrection = form.get("managerCorrection") === "on";
     const option = selectedLeadState.transitions.find((item) => item.stageId === form.get("targetStageId"));
     if (!option) return;
+    const deal = option.requiresDealDetails ? readLeadDealForm(form) : undefined;
+    if (typeof deal === "string") {
+      setNotice({ kind: "error", message: deal });
+      return;
+    }
     await transition(selectedLead, selectedLeadState, option, {
+      ...(deal ? { deal } : {}),
       reason: String(form.get("reason") ?? ""),
       managerCorrection,
       confirmed: form.get("confirmed") === "on",
@@ -481,6 +500,10 @@ export function PreSalesPipelineWorkspace({
       setNotice({ kind: "error", message: "Esta etapa não está disponível para o lead selecionado." });
       return;
     }
+    if (option.allowed && option.requiresDealDetails) {
+      setDealRequest({ lead, state, option });
+      return;
+    }
     if (!option.allowed || option.requiresConfirmation || option.requiresDisqualificationReason) {
       await openTransition(lead);
       setRequestedStageId(stage.id);
@@ -564,7 +587,7 @@ export function PreSalesPipelineWorkspace({
                 {stage.leads.map((lead) => (
                   <article className={styles.card} data-dragging={draggedLeadId === lead.id || undefined} draggable={!touchControls && screen.canWrite && !pending} key={lead.id} onClick={() => { if (!pending) openLeadCard(lead); }} onDragEnd={() => { setDraggedLeadId(null); setDropStageId(null); }} onDragStart={(event) => startDrag(event, lead)} onFocusCapture={() => prefetchLeadCard(lead)} onMouseEnter={() => prefetchLeadCard(lead)} onPointerDown={() => prefetchLeadCard(lead)} onTouchStart={() => prefetchLeadCard(lead)}>
                     <div className={styles.cardBody}>
-                      <div className={styles.cardTop}><div className={styles.tags}><span className={styles.tag} data-tone={lead.priorityCode === "P1" ? "orange" : lead.priorityCode === "P2" ? "blue" : "purple"}>{lead.priorityCode ?? "Sem prioridade"}</span>{lead.formCompletionTag ? <span className={styles.tag} data-tone={lead.formCompletionTag === "Completo" ? "green" : "orange"}>{lead.formCompletionTag}</span> : null}{lead.formBudgetTag ? <span className={styles.tag} data-tone={lead.formBudgetTag === "GREEN BUDGET" ? "green" : lead.formBudgetTag === "SEM BUDGET" ? "red" : "yellow"}>{lead.formBudgetTag}</span> : null}{lead.pactoReady ? <span className={styles.tag} data-tone="green">PACTO pronto</span> : null}</div><div className={styles.cardTopActions}><button aria-label={`Arrastar ${lead.fullName}`} className={styles.dragHandle} disabled={!screen.canWrite || pending || touchControls} draggable={!touchControls && screen.canWrite && !pending} onClick={(event) => event.stopPropagation()} onFocus={() => prefetchLeadState(lead)} onMouseEnter={() => prefetchLeadState(lead)} onTouchStart={() => prefetchLeadState(lead)} title="Arrastar para outra etapa" type="button">⠿</button><span aria-label={`Responsável: ${lead.responsibleName}`} className={styles.avatarSquare} title={lead.responsibleName}>{lead.responsibleName.slice(0, 2).toUpperCase()}</span></div></div>
+                      <div className={styles.cardTop}><div className={styles.tags}><span className={styles.tag} data-tone={lead.priorityCode === "P1" ? "orange" : lead.priorityCode === "P2" ? "blue" : "purple"}>{lead.priorityCode ?? "Sem prioridade"}</span>{lead.formCompletionTag ? <span className={styles.tag} data-tone={lead.formCompletionTag === "Completo" ? "green" : "orange"}>{lead.formCompletionTag}</span> : null}{lead.formBudgetTag ? <span className={styles.tag} data-tone={lead.formBudgetTag === "GREEN BUDGET" ? "green" : lead.formBudgetTag === "SEM BUDGET" ? "red" : "yellow"}>{lead.formBudgetTag}</span> : null}{lead.pactoReady ? <span className={styles.tag} data-tone="green">PACTO pronto</span> : null}{(stage.code === "PROPOSAL" || stage.code === "NEGOTIATION") && lead.dealValueCents ? <span className={styles.tag} data-tone="green" title="Valor previsto">{dealMoney(lead.dealValueCents)}</span> : null}</div><div className={styles.cardTopActions}><button aria-label={`Arrastar ${lead.fullName}`} className={styles.dragHandle} disabled={!screen.canWrite || pending || touchControls} draggable={!touchControls && screen.canWrite && !pending} onClick={(event) => event.stopPropagation()} onFocus={() => prefetchLeadState(lead)} onMouseEnter={() => prefetchLeadState(lead)} onTouchStart={() => prefetchLeadState(lead)} title="Arrastar para outra etapa" type="button">⠿</button><span aria-label={`Responsável: ${lead.responsibleName}`} className={styles.avatarSquare} title={lead.responsibleName}>{lead.responsibleName.slice(0, 2).toUpperCase()}</span></div></div>
                       <div className={styles.cardTitle}><button aria-label={`Abrir ficha completa de ${lead.fullName}`} disabled={pending} draggable={false} onClick={(event) => { event.stopPropagation(); openLeadCard(lead); }} type="button">{lead.fullName}</button><span title="Pontuação de qualificação">{lead.score === null ? "—" : `${lead.score}/100`}</span></div>
                       {lead.jobTitle ? <p className={styles.subtitle}>{lead.jobTitle}</p> : null}
                       {showSubmissionDetails && lead.phone ? <p className={styles.phone}>{lead.phone}</p> : null}
@@ -633,11 +656,17 @@ export function PreSalesPipelineWorkspace({
             <h3 className="font-semibold">Mover para outra etapa</h3>
             {screen.canCorrect ? <label className="mt-4 flex items-center gap-2 text-sm"><input name="managerCorrection" type="checkbox" /> Registrar como correção gerencial</label> : null}
             <label className="mt-4 block text-sm">Etapa de destino
-              <select className="mt-1 w-full rounded-md border bg-background px-3 py-2" defaultValue={requestedStageId} name="targetStageId" required>
+              <select className="mt-1 w-full rounded-md border bg-background px-3 py-2" name="targetStageId" onChange={(event) => setRequestedStageId(event.target.value)} required value={requestedStageId}>
                 <option value="">Selecione</option>
                 {selectedLeadState.transitions.map((option) => <option key={option.stageId} value={option.stageId}>{option.name}{option.allowed ? "" : ` — ${option.blockReason}`}</option>)}
               </select>
             </label>
+            {selectedLeadState.transitions.find((option) => option.stageId === requestedStageId)?.requiresDealDetails ? (
+              <div className="mt-4 rounded-md border bg-muted/30 p-3">
+                <p className="mb-3 text-sm font-medium">Dados da negociação</p>
+                <LeadDealFields defaults={selectedLeadState.deal} now={drawerNow} timeZone={screen.timeZone} />
+              </div>
+            ) : null}
             <label className="mt-4 block text-sm">Motivo (opcional)
               <textarea className="mt-1 min-h-20 w-full rounded-md border bg-background px-3 py-2" name="reason" />
             </label>
@@ -649,6 +678,21 @@ export function PreSalesPipelineWorkspace({
           </>}
         </AccessibleDialog>
       ) : null}
+      {dealRequest ? <LeadDealDialog
+        defaults={dealRequest.state.deal}
+        description={`${dealRequest.lead.fullName} vai para ${dealRequest.option.name}. Informe quando será o retorno, o valor previsto e o resumo da negociação.`}
+        onDismiss={() => setDealRequest(null)}
+        onSubmit={(deal) => transition(dealRequest.lead, dealRequest.state, dealRequest.option, {
+          reason: `Movido para ${dealRequest.option.name} pelo pipeline ${screen.pipelineName}.`,
+          managerCorrection: false,
+          confirmed: false,
+          origin: "PIPELINE_BOARD",
+          deal,
+        })}
+        submitLabel={`Mover para ${dealRequest.option.name}`}
+        timeZone={screen.timeZone}
+        title={`Mover para ${dealRequest.option.name}`}
+      /> : null}
       {quickCreateOpen ? <QuickLeadDialog
         loadOptions={loadEntryOptions}
         onCreated={(message) => {

@@ -36,7 +36,7 @@ async function newLead() {
 async function move(leadId: string, code: string, beforeCommit?: () => Promise<void>) {
   clock = new Date(clock.getTime() + 1000);
   const lead = await db.lead.findUniqueOrThrow({ where: { id: leadId } });
-  return createPreSalesPipelineService({ database: db, authorization, now: () => clock, ...(beforeCommit ? { beforeCommit } : {}) }).transition(context, { leadId, targetStageId: stages.get(code)!, expectedUpdatedAt: lead.updatedAt.toISOString(), origin: "PIPELINE_BOARD", reason: `Resultado confirmado: ${code}` });
+  return createPreSalesPipelineService({ database: db, authorization, now: () => clock, ...(beforeCommit ? { beforeCommit } : {}) }).transition(context, { leadId, targetStageId: stages.get(code)!, expectedUpdatedAt: lead.updatedAt.toISOString(), origin: "PIPELINE_BOARD", reason: `Resultado confirmado: ${code}`, ...(code === "PROPOSAL" || code === "NEGOTIATION" ? { deal: { returnAt: "2026-12-01T10:00", valueCents: 500000, summary: "Proposta em análise pelo cliente." } } : {}) });
 }
 async function balance(leadId: string, eventType: "MEETING_SCHEDULED" | "MEETING_COMPLETED" | "MEETING_NO_SHOW") {
   return (await db.commercialMetricFact.aggregate({ where: { workspaceId: context.workspaceId, leadId, eventType }, _sum: { quantity: true } }))._sum.quantity ?? 0;

@@ -14,6 +14,7 @@ import { FreeQualificationWorkspace } from "@/app/leads/[leadId]/historico/free-
 import { ScoringWorkspace } from "@/app/leads/[leadId]/historico/scoring-workspace";
 import { LeadStageWorkspace } from "@/app/leads/[leadId]/historico/lead-stage-workspace";
 import { LeadProposalPanel } from "@/components/leads/lead-proposal-panel";
+import { LeadDealFields, readLeadDealForm } from "@/components/pipelines/lead-deal-dialog";
 import { LeadMeetingsWorkspace } from "@/app/leads/[leadId]/historico/lead-meetings-workspace";
 import { LeadTranscriptsPanel } from "@/modules/fathom/ui/lead-transcripts-panel";
 import { LeadOpportunitiesWorkspace } from "@/app/leads/[leadId]/historico/lead-opportunities-workspace";
@@ -587,6 +588,9 @@ export function OperationalHistoryWorkspace({
     let operationSaved = quickOperationCompletedForId === operations.lead.id;
     try {
       if (moveStageOnly && !quickStageId) throw new Error("Selecione a etapa de destino.");
+      const quickStageNeedsDeal = pipeline.transitions.find((option) => option.stageId === quickStageId)?.requiresDealDetails ?? false;
+      const quickDeal = quickStageNeedsDeal ? readLeadDealForm(form) : undefined;
+      if (typeof quickDeal === "string") throw new Error(quickDeal);
       const currentTask = operations.tasks.find(
         (task) => task.id === operations.lead.nextAction?.taskId,
       );
@@ -672,6 +676,7 @@ export function OperationalHistoryWorkspace({
               managerCorrection: false,
               confirmed: form.get("stageConfirmed") === "on",
               disqualificationReasonId: formText(form, "disqualificationReasonId") ?? null,
+              ...(quickDeal && stageOption.requiresDealDetails ? { deal: quickDeal } : {}),
             }),
           });
           await readResponse(stageResponse);
@@ -1144,6 +1149,7 @@ export function OperationalHistoryWorkspace({
                 <legend className="px-1 text-sm font-semibold">Mover etapa (opcional)</legend>
                 <label className="text-sm sm:col-span-2">Nova etapa<select className={inputClass} name="targetStageId" onChange={(event) => setQuickStageId(event.target.value)} value={quickStageId}><option value="">Manter em {pipeline.currentStageName}</option>{pipeline.transitions.map((option) => <option disabled={!option.allowed} key={option.stageId} value={option.stageId}>{option.name}{option.allowed ? "" : ` — ${option.blockReason}`}</option>)}</select></label>
                 {quickStageId ? <label className="text-sm sm:col-span-2">Motivo da mudança<textarea className={textareaClass} name="stageReason" required /></label> : null}
+                {quickStage?.requiresDealDetails ? <div className="sm:col-span-2"><p className="mb-2 text-sm font-medium">Dados da negociação</p><LeadDealFields defaults={pipeline.deal} now={new Date(operations.generatedAt)} timeZone={operations.timeZone} /></div> : null}
                 {quickStage?.requiresDisqualificationReason ? <label className="text-sm sm:col-span-2">Motivo da desqualificação<select className={inputClass} name="disqualificationReasonId" required><option value="">Selecione</option>{pipeline.disqualificationReasons.map((reason) => <option key={reason.id} value={reason.id}>{reason.name}</option>)}</select></label> : null}
                 {quickStage?.requiresConfirmation ? <label className="flex items-start gap-2 text-sm sm:col-span-2"><input className="mt-1" name="stageConfirmed" required type="checkbox" /><span>Confirmo a movimentação para {quickStage.name}.</span></label> : null}
               </fieldset>
@@ -1437,7 +1443,7 @@ export function OperationalHistoryWorkspace({
               pipeline={pipeline}
               timeZone={operations.timeZone}
             />
-            {pipeline.pipelineName === ADVERTISING_PIPELINE_NAME && pipeline.currentStageCode === "PROPOSAL" && operations.permissions.canWrite ? (
+            {pipeline.pipelineName === ADVERTISING_PIPELINE_NAME && (pipeline.currentStageCode === "PROPOSAL" || pipeline.currentStageCode === "NEGOTIATION") && operations.permissions.canWrite ? (
               <LeadProposalPanel leadId={pipeline.leadId} onCommitted={refresh} />
             ) : null}
             {operations.permissions.canWrite ? (

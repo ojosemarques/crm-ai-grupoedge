@@ -122,7 +122,7 @@ export async function readMediaFunnel(context: AuthenticatedContext, input: Medi
   const leadIds = [...leadEntity.keys()];
   const [meetings, proposals, opportunities] = leadIds.length ? await Promise.all([
     database.meeting.findMany({ where: { workspaceId, leadId: { in: leadIds }, deletedAt: null, createdAt: { lt: end } }, select: { leadId: true, status: true } }),
-    database.stageHistory.findMany({ where: { workspaceId, leadId: { in: leadIds }, enteredAt: { lt: end }, stage: { leadStageCode: "PROPOSAL" } }, select: { leadId: true } }),
+    database.stageHistory.findMany({ where: { workspaceId, leadId: { in: leadIds }, enteredAt: { lt: end }, stage: { leadStageCode: { in: ["PROPOSAL", "NEGOTIATION"] } } }, select: { leadId: true } }),
     database.opportunity.findMany({ where: { workspaceId, leadId: { in: leadIds }, deletedAt: null }, select: { id: true, leadId: true, status: true, closedAt: true, amountCents: true } }),
   ]) : [[], [], []];
   const contracts = opportunities.length ? await database.commercialContract.findMany({ where: { workspaceId, opportunityId: { in: opportunities.map((item) => item.id) } }, select: { id: true, opportunityId: true } }) : [];

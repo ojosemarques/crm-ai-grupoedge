@@ -4,12 +4,13 @@ import styles from "@/app/email-agente/prospecting-workspace.module.css";
 import { LeadFormResponseDetails } from "@/components/leads/lead-form-response-details";
 import type { getAdvertisingWorkspaceService } from "@/modules/advertising/application/advertising-workspace-service";
 
-export const advertisingViews = ["pipeline", "stock", "activities", "metrics"] as const;
+export const advertisingViews = ["pipeline", "negotiation", "stock", "activities", "metrics"] as const;
 export type AdvertisingView = (typeof advertisingViews)[number];
 type Screen = Awaited<ReturnType<ReturnType<typeof getAdvertisingWorkspaceService>["getScreen"]>>;
 
 const labels: Record<AdvertisingView, string> = {
   pipeline: "Pipeline",
+  negotiation: "Em negociação",
   stock: "Estoque",
   activities: "Atividades",
   metrics: "Métricas",

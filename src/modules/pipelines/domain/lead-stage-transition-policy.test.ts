@@ -20,8 +20,9 @@ describe("política de transição do pipeline de pré-vendas", () => {
       QUALIFIED: ["MEETING_SCHEDULED", "NURTURING", "DISQUALIFIED"],
       MEETING_SCHEDULED: ["QUALIFIED", "NURTURING", "DISQUALIFIED"],
       MEETING_NO_SHOW: ["MEETING_SCHEDULED", "MEETING_COMPLETED"],
-      MEETING_COMPLETED: ["MEETING_SCHEDULED", "MEETING_NO_SHOW", "PROPOSAL"],
-      PROPOSAL: ["CLIENT", "MEETING_SCHEDULED", "NURTURING", "DISQUALIFIED"],
+      MEETING_COMPLETED: ["MEETING_SCHEDULED", "MEETING_NO_SHOW", "PROPOSAL", "NEGOTIATION"],
+      PROPOSAL: ["NEGOTIATION", "CLIENT", "MEETING_SCHEDULED", "NURTURING", "DISQUALIFIED"],
+      NEGOTIATION: ["CLIENT", "PROPOSAL", "MEETING_SCHEDULED", "NURTURING", "DISQUALIFIED"],
       CLIENT: [],
       NURTURING: ["TRYING_CONTACT", "CONNECTED", "IN_QUALIFICATION", "DISQUALIFIED"],
       DISQUALIFIED: [],
@@ -53,6 +54,7 @@ describe("política de transição do pipeline de pré-vendas", () => {
     expect(statusForLeadStage("MEETING_NO_SHOW")).toBe("QUALIFIED");
     expect(statusForLeadStage("MEETING_COMPLETED")).toBe("QUALIFIED");
     expect(statusForLeadStage("PROPOSAL")).toBe("QUALIFIED");
+    expect(statusForLeadStage("NEGOTIATION")).toBe("QUALIFIED");
     expect(statusForLeadStage("CLIENT")).toBe("CONVERTED");
     expect(statusForLeadStage("DISQUALIFIED")).toBe("DISQUALIFIED");
   });

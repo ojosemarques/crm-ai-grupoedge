@@ -40,6 +40,17 @@ import {
   type StageTransitionOption,
 } from "@/modules/pipelines/domain/pre-sales-pipeline-contracts";
 import { ADVERTISING_PIPELINE_NAME, isProspectingOperationPipelineName } from "@/modules/pipelines/domain/prospecting-pipeline-profile";
+import {
+  dealReturnTaskSourcePrefix,
+  isDealStageCode,
+  stageRequiresDealDetails,
+  type LeadDealInput,
+} from "@/modules/pipelines/domain/lead-deal";
+import {
+  applyLeadDealInTransaction,
+  parseLeadDealInput,
+  resolveLeadDealDates,
+} from "@/modules/pipelines/application/lead-deal-service";
 import { getAuthorizationService } from "@/modules/users/permissions/authorization-service";
 import type { ResourceScope } from "@/modules/users/permissions/authorization-service";
 import { PermissionKeys } from "@/modules/users/permissions/permission-keys";
@@ -106,6 +117,13 @@ const transitionSchema = z.object({
   managerCorrection: z.boolean().optional().default(false),
   confirmed: z.boolean().optional().default(false),
   disqualificationReasonId: z.string().uuid().nullable().optional(),
+  deal: z.unknown().optional(),
+}).strict();
+
+const updateDealSchema = z.object({
+  leadId: z.string().uuid(),
+  expectedUpdatedAt: z.coerce.date().optional(),
+  deal: z.unknown(),
 }).strict();
 
 type PipelineStageRecord = Pick<
@@ -200,6 +218,7 @@ function transitionOptions(
       correctionBlockReason: null,
       requiresConfirmation: false,
       requiresDisqualificationReason: false,
+      requiresDealDetails: isDealStageCode(target) && !integratedOnly,
     }];
   });
 }
@@ -394,6 +413,7 @@ function toPipelineCard(
     nextActionAt: task?.dueAt.toISOString() ?? null,
     nextActionDescription: task?.title ?? null,
     pactoReady: lead.pactoRevisions[0]?.isQualificationReady ?? false,
+    dealValueCents: lead.dealValueCents?.toString() ?? null,
   };
 }
 
@@ -407,6 +427,7 @@ export type TransactionalLeadStageTransitionInput = Readonly<{
   confirmed: boolean;
   disqualificationReasonId?: string | null;
   commercialEvent?: "PROPOSAL_REGISTERED" | "SALE_WON" | "MEETING_COMPLETED";
+  deal?: LeadDealInput;
 }>;
 
 export async function transitionLeadStageInTransaction(
@@ -470,6 +491,19 @@ export async function transitionLeadStageInTransaction(
   if (target.leadStageCode === "CLIENT" && input.commercialEvent !== "SALE_WON") {
     conflict("INTEGRATED_SALE_REQUIRED", "Use Marcar vendido no card do negócio para converter o lead em cliente.");
   }
+  if (input.deal && !isDealStageCode(target.leadStageCode)) {
+    invalidInput("Os dados da negociação só se aplicam às etapas Proposta e Em negociação.");
+  }
+  if (!input.deal && stageRequiresDealDetails(target.leadStageCode, input.origin, input.commercialEvent)) {
+    conflict(
+      "DEAL_DETAILS_REQUIRED",
+      `Para mover para ${target.name}, informe a data de retorno, o valor previsto e o resumo da negociação.`,
+    );
+  }
+  const dealTimeZone = input.deal
+    ? (await transaction.workspace.findUniqueOrThrow({ where: { id: context.workspaceId }, select: { timeZone: true } })).timeZone
+    : null;
+  if (input.deal && dealTimeZone) resolveLeadDealDates(input.deal, dealTimeZone, requestedAt);
   let disqualificationReason: { id: string; name: string } | null = null;
   if (target.leadStageCode === "DISQUALIFIED" && input.disqualificationReasonId) {
     disqualificationReason = await transaction.disqualificationReason.findFirst({
@@ -697,6 +731,17 @@ export async function transitionLeadStageInTransaction(
       executionMode: "SYSTEM",
     });
   }
+  const dealResult = input.deal && dealTimeZone && isDealStageCode(target.leadStageCode)
+    ? await applyLeadDealInTransaction(transaction, context, {
+        leadId: lead.id,
+        stageCode: target.leadStageCode,
+        stageName: target.name,
+        deal: input.deal,
+        timeZone: dealTimeZone,
+        occurredAt,
+        performedByMemberId: performedByMember?.id ?? null,
+      })
+    : null;
   await transaction.auditLog.create({
     data: {
       workspaceId: context.workspaceId,
@@ -717,6 +762,7 @@ export async function transitionLeadStageInTransaction(
         disqualificationReasonId: disqualificationReason?.id ?? null,
         cancelledTaskIds,
         activityId: activity.id,
+        ...(dealResult ? { dealReturnTaskId: dealResult.returnTaskId } : {}),
       },
       metadata: {
         origin: input.origin,
@@ -730,9 +776,10 @@ export async function transitionLeadStageInTransaction(
     toStageId: target.id,
     toStageCode: target.leadStageCode,
     status,
-    updatedAt: updated.updatedAt.toISOString(),
+    updatedAt: dealResult?.updatedAt ?? updated.updatedAt.toISOString(),
     occurredAt: occurredAt.toISOString(),
     cancelledTaskIds,
+    deal: dealResult,
   });
 }
 
@@ -749,9 +796,13 @@ export async function syncActiveProspectingCommercialStageInTransaction(
 ) {
   const lead = await transaction.lead.findFirst({
     where: { id: input.leadId, workspaceId: context.workspaceId, deletedAt: null },
-    select: { id: true, currentStageId: true, pipeline: { select: { id: true, name: true } } },
+    select: { id: true, currentStageId: true, currentStage: { select: { leadStageCode: true } }, pipeline: { select: { id: true, name: true } } },
   });
   if (!lead || !isProspectingOperationPipelineName(lead.pipeline.name)) {
+    return Object.freeze({ synced: false as const });
+  }
+  // Uma nova proposta registrada não deve tirar da negociação um lead que já avançou.
+  if (input.targetCode === "PROPOSAL" && lead.currentStage.leadStageCode === "NEGOTIATION") {
     return Object.freeze({ synced: false as const });
   }
   const target = await transaction.pipelineStage.findFirst({
@@ -872,6 +923,14 @@ export function createPreSalesPipelineService(options: PreSalesPipelineServiceOp
     }
     const hasNextAction = lead.tasks.length > 0;
     const pactoReady = lead.pactoRevisions[0]?.isQualificationReady ?? false;
+    const dealReturnTask = await options.database.task.findFirst({
+      where: {
+        ...activeTaskWhere(context.workspaceId, lead.id),
+        sourceKey: { startsWith: dealReturnTaskSourcePrefix(lead.id) },
+      },
+      orderBy: [{ dueAt: "asc" }, { id: "asc" }],
+      select: { dueAt: true },
+    });
     const formResponses = pipeline.name === ADVERTISING_PIPELINE_NAME
       ? (await responsesByLead(options.database, context.workspaceId, [lead.id])).get(lead.id) ?? []
       : [];
@@ -888,6 +947,13 @@ export function createPreSalesPipelineService(options: PreSalesPipelineServiceOp
       updatedAt: lead.updatedAt.toISOString(),
       hasNextAction,
       pactoReady,
+      deal: {
+        valueCents: lead.dealValueCents?.toString() ?? null,
+        expectedCloseAt: lead.dealExpectedCloseAt?.toISOString() ?? null,
+        summary: lead.dealSummary,
+        returnAt: dealReturnTask?.dueAt.toISOString() ?? null,
+        updatedAt: lead.dealUpdatedAt?.toISOString() ?? null,
+      },
       ...permission,
       disqualificationReasons: reasons,
       transitions: transitionOptions(pipeline.stages, lead.currentStage.leadStageCode, pipeline.name),
@@ -1189,6 +1255,9 @@ export function createPreSalesPipelineService(options: PreSalesPipelineServiceOp
           ...(parsed.data.disqualificationReasonId !== undefined
             ? { disqualificationReasonId: parsed.data.disqualificationReasonId }
             : {}),
+          ...(parsed.data.deal !== undefined && parsed.data.deal !== null
+            ? { deal: parseLeadDealInput(parsed.data.deal) }
+            : {}),
         },
         options.now(),
       );
@@ -1212,7 +1281,47 @@ export function createPreSalesPipelineService(options: PreSalesPipelineServiceOp
     return result;
   }
 
-  return Object.freeze({ getScreen, getStagePage, getLeadState, transition });
+  async function updateDeal(context: AuthenticatedContext, payload: unknown) {
+    const parsed = updateDealSchema.safeParse(payload);
+    if (!parsed.success) invalidInput(parsed.error);
+    const deal = parseLeadDealInput(parsed.data.deal);
+    const leadForAuth = await getLeadForAuthorization(context.workspaceId, parsed.data.leadId);
+    const resource = resourceForLead(context.workspaceId, leadForAuth);
+    await options.authorization.assertAuthorized(context, PermissionKeys.LEADS_WRITE, resource);
+    return options.database.$transaction(async (transaction) => {
+      await lockLead(transaction, context.workspaceId, leadForAuth.id);
+      const lead = await transaction.lead.findFirstOrThrow({
+        where: { id: leadForAuth.id, workspaceId: context.workspaceId, deletedAt: null },
+        select: { id: true, updatedAt: true, currentStage: { select: { name: true, leadStageCode: true } } },
+      });
+      if (parsed.data.expectedUpdatedAt && lead.updatedAt.getTime() !== parsed.data.expectedUpdatedAt.getTime()) {
+        conflict("LEAD_VERSION_CONFLICT", "Este lead mudou. Recarregue antes de atualizar a negociação.");
+      }
+      const stageCode = lead.currentStage.leadStageCode;
+      if (!isDealStageCode(stageCode)) {
+        conflict("DEAL_STAGE_REQUIRED", "Atualize a negociação apenas de leads em Proposta ou Em negociação.");
+      }
+      const workspace = await transaction.workspace.findUniqueOrThrow({ where: { id: context.workspaceId }, select: { timeZone: true } });
+      const actor = await transaction.actor.findFirst({ where: { id: context.actorId, workspaceId: context.workspaceId }, select: { userId: true } });
+      const member = actor?.userId
+        ? await transaction.workspaceMember.findFirst({ where: { workspaceId: context.workspaceId, userId: actor.userId, deletedAt: null }, select: { id: true } })
+        : null;
+      const now = options.now();
+      const result = await applyLeadDealInTransaction(transaction, context, {
+        leadId: lead.id,
+        stageCode,
+        stageName: lead.currentStage.name,
+        deal,
+        timeZone: workspace.timeZone,
+        occurredAt: now > lead.updatedAt ? now : new Date(lead.updatedAt.getTime() + 1),
+        performedByMemberId: member?.id ?? null,
+      });
+      await options.beforeCommit?.();
+      return result;
+    });
+  }
+
+  return Object.freeze({ getScreen, getStagePage, getLeadState, transition, updateDeal });
 }
 
 let service: ReturnType<typeof createPreSalesPipelineService> | undefined;
