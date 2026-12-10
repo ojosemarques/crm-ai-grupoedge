@@ -119,11 +119,11 @@ describe("CRM MCP authentication boundary", () => {
 describe("CRM MCP protocol and read tools", () => {
   it("completes the MCP initialize handshake", async () => {
     const response = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    expect(response.result.serverInfo).toEqual({ name: "Grupo Edge CRM", version: "1.6.0" });
+    expect(response.result.serverInfo).toEqual({ name: "Grupo Edge CRM", version: "1.7.0" });
   });
-  it("lists 61 read-only tools and valid JSON schemas", async () => {
+  it("lists 64 read-only tools and valid JSON schemas", async () => {
     const response = await rpc("tools/list");
-    expect(response.result.tools).toHaveLength(61);
+    expect(response.result.tools).toHaveLength(64);
     for (const tool of response.result.tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
       expect(tool.inputSchema.type).toBe("object");

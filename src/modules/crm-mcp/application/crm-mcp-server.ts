@@ -10,6 +10,7 @@ import { auditOrigins, actorTypes, processViolationSeverities, processViolationS
 import type { CrmMcpIdentity } from "@/modules/crm-mcp/application/crm-mcp-authentication";
 import { readCrmMcpAudit } from "@/modules/crm-mcp/application/crm-mcp-audit";
 import { assertMediaPeriod, listMetaAds, mediaLevels, readMediaFunnel, shapeAcquisitionScreen } from "@/modules/crm-mcp/application/crm-mcp-media";
+import { leadOriginStatuses, listLeadMetaOrigins, listMetaCampaigns, metaPerformanceLevels, readMetaPerformance } from "@/modules/crm-mcp/application/crm-mcp-meta";
 import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags, readCrmMcpTeam } from "@/modules/crm-mcp/application/crm-mcp-leads";
 import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport, readCrmMcpGrowthForecast, readCrmMcpGrowthPlan } from "@/modules/crm-mcp/application/crm-mcp-finance";
 import { authorizeMarketingFormDefinition, readCrmMcpAttribution, resolveMarketingDays } from "@/modules/crm-mcp/application/crm-mcp-marketing";
@@ -52,7 +53,7 @@ import { ApplicationError } from "@/shared/core/errors/application-error";
 import { logger } from "@/shared/core/logging/logger";
 import { redactTelemetryValue } from "@/shared/core/security/redaction";
 
-export const CRM_MCP_VERSION = "1.6.0";
+export const CRM_MCP_VERSION = "1.7.0";
 const uuid = z.string().uuid();
 const text = z.string().trim().max(200);
 const date = z.iso.date();
@@ -224,6 +225,23 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
     campaignId: z.string().regex(/^[0-9]{6,30}$/).optional(), adsetId: z.string().regex(/^[0-9]{6,30}$/).optional(), adId: z.string().regex(/^[0-9]{6,30}$/).optional(),
     limit: z.number().int().min(1).max(100).default(25), cursor: z.string().regex(/^[0-9]{1,6}$/).optional(),
   }).strict(), (input) => listMetaAds(context, input));
+  const metaId = z.string().regex(/^[0-9]{6,30}$/);
+  const metaAccount = z.string().regex(/^(?:act_)?[0-9]{3,40}$/);
+  add("listar_campanhas_meta", "metrics:read", "Campanhas da Meta sincronizadas no CRM: ID e nome, conta de anúncio, status, datas de veiculação e quantidade de conjuntos e anúncios (total e ativos). Filtros: accountId (act_…), campaignId, status e busca q no nome. Pagine com cursor. Para investimento e entrega use consultar_desempenho_meta; para leads, reuniões e vendas use consultar_funil_midia.", z.object({
+    accountId: metaAccount.optional(), campaignId: metaId.optional(), status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED", "REVIEW_REQUIRED"]).optional(), q: text.optional(),
+    limit: z.number().int().min(1).max(100).default(50), cursor: z.string().regex(/^[0-9]{1,6}$/).optional(),
+  }).strict(), (input) => listMetaCampaigns(context, input));
+  add("consultar_desempenho_meta", "metrics:read", "Entrega e custo da Meta por conta, campanha, conjunto ou anúncio (level) no período: investimento, impressões, alcance diário somado, cliques, cliques no link, visualizações da página, leads reportados pela Meta, CTR, CPC, CPM e custo por lead da Meta. porDia=true inclui a série diária de cada linha. Filtros por IDs Meta (accountId, campaignId, adsetId, adId). Datas locais inclusivas, até 93 dias. No nível ad, traz o criativo (formato, título, texto, miniatura, link, formulário).", z.object({
+    periodStart: date, periodEnd: date, level: z.enum(metaPerformanceLevels).default("campaign"), porDia: z.boolean().default(false),
+    accountId: metaAccount.optional(), campaignId: metaId.optional(), adsetId: metaId.optional(), adId: metaId.optional(),
+    limit: z.number().int().min(1).max(100).default(25), cursor: z.string().regex(/^[0-9]{1,6}$/).optional(),
+  }).strict(), (input) => readMetaPerformance(context, input));
+  add("listar_origem_leads_meta", "crm:read", "Origem de cada lead na Meta (primeiro toque): conta, campanha, conjunto e anúncio com IDs e nomes, criativo (formato, título, texto, miniatura, link), plataforma (fb/ig), formulário instantâneo, leadgenId, UTMs, evidência e status (RESOLVED, NOT_AVAILABLE, PENDING, ORGANIC), junto com nome, etapa, responsável e budget do lead. Filtros: leadIds, período de criação do lead (periodStart/periodEnd, datas locais), IDs Meta (accountId, campaignId, adsetId, adId) e status. incluirCandidatos=true: quando a Meta não informou o anúncio, lista os anúncios que usam o mesmo formulário e tiveram leads naquele dia (inferência). Respeita a visibilidade de leads do membro delegado.", z.object({
+    leadIds: z.array(uuid).min(1).max(50).optional(), periodStart: date.optional(), periodEnd: date.optional(),
+    accountId: metaAccount.optional(), campaignId: metaId.optional(), adsetId: metaId.optional(), adId: metaId.optional(),
+    status: z.enum(leadOriginStatuses).optional(), incluirCandidatos: z.boolean().default(true),
+    page: z.number().int().min(1).max(10_000).default(1), pageSize: z.number().int().min(1).max(50).default(25),
+  }).strict(), (input) => listLeadMetaOrigins(context, input));
   add("consultar_funil_midia", "metrics:read", "Funil de Anúncios por campanha, conjunto ou anúncio Meta (level): investimento, impressões, cliques, leads reportados pela Meta, leads no CRM, reuniões agendadas, realizadas, no-show, propostas, vendas, receita contratada e recebida, custo por lead, por reunião realizada e por venda, e ROAS (contratado e recebido, em pontos-base). Filtros por IDs Meta: accountId (act_…), campaignId, adsetId, adId. Datas locais inclusivas, até 93 dias. resumo=true traz totais e as N maiores linhas; sem resumo, pagine com cursor até nextCursor=null. coverage mostra quantos leads da coorte têm anúncio identificado.", z.object({
     periodStart: date, periodEnd: date, level: z.enum(mediaLevels).default("ad"),
     accountId: z.string().regex(/^(?:act_)?[0-9]{3,40}$/).optional(), campaignId: z.string().regex(/^[0-9]{6,30}$/).optional(),

@@ -142,6 +142,11 @@ pelo Git e com permissão 0600. Não cole tokens em prompts, logs ou commits.
 | `consultar_meta_ads` | Contas conectadas/selecionadas, última sincronização e falhas seguras | `integrations:read` |
 | `consultar_google_ads` | Contas Google Ads, hierarquia, configuração operacional, sincronizações e cursor | `integrations:read` |
 | `consultar_aquisicao` | Investimento, cliques, campanhas, criativos, série diária, análise de páginas, funil, importações e conciliação | `metrics:read` |
+| `listar_campanhas_meta` | Campanhas Meta sincronizadas: conta, status, datas, conjuntos e anúncios (total/ativos); filtros `accountId`, `campaignId`, `status`, `q`, `cursor` | `metrics:read` |
+| `listar_anuncios_meta` | Anúncios (`level=ad`) ou conjuntos (`level=adset`) com criativo, público, orçamento e posicionamentos; filtros por IDs Meta e `cursor` | `metrics:read` |
+| `consultar_desempenho_meta` | Investimento, impressões, cliques, CTR, CPC, CPM e leads da Meta por conta, campanha, conjunto ou anúncio; `porDia` traz a série diária | `metrics:read` |
+| `consultar_funil_midia` | Investimento cruzado com leads, reuniões, propostas, vendas, receita, custo por etapa e ROAS por campanha, conjunto ou anúncio | `metrics:read` |
+| `listar_origem_leads_meta` | Origem de cada lead na Meta: conta, campanha, conjunto, anúncio, criativo, formulário, UTMs e evidência; `incluirCandidatos` sugere anúncios quando a Meta não informou; filtros `leadIds`, período, IDs Meta e `status` | `crm:read` |
 | `consultar_funis_marketing` | Estratégias e etapas de aquisição, custos, conversões e cobertura | `metrics:read` |
 | `consultar_atribuicao_marketing` | Jornada por origem, campanha e criativo até venda e recebimento, modelos e pendências | `metrics:read` |
 | `listar_formularios_marketing` | Catálogo paginado de formulários CRM, status, versões, respostas e conclusão | `crm:read` |
