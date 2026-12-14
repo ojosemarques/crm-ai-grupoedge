@@ -1,3 +1,4 @@
+import { getRelationshipService } from "@/modules/relationship/application/relationship-service";
 import { getMediaPerformanceService } from "@/modules/marketing/application/media-performance-service";
 import { getMetaAdsService } from "@/modules/integrations/application/meta-ads-service";
 import { createDefaultAutomationActionRegistry } from "@/modules/automations/application/predefined-entry-automation-actions";
@@ -97,6 +98,8 @@ export function createDefaultWorkerBatchRunner(config: ApplicationConfig) {
         { key: "fathom-sync", processNext: getFathomService().processNext },
         // Foto automática do roadmap no 1º dia útil de cada mês (idempotente: roadmapId:auto:AAAA-MM).
         { key: "roadmap-snapshot", processNext: getRoadmapService().processMonthlySnapshot },
+        // Relacionamento Clientes: venda ganha vira cliente, recorrências, atrasos, saúde, relatório de sexta e resumo diário.
+        { key: "relationship", processNext: getRelationshipService().processNext },
       ],
     }),
   });

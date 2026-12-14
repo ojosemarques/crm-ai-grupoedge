@@ -6,7 +6,8 @@ export function isPublicShellRoute(pathname: string): boolean {
     || pathname === "/tempo"
     || pathname === "/tempo-real-publico"
     || pathname === "/f"
-    || pathname.startsWith("/f/");
+    || pathname.startsWith("/f/")
+    || pathname.startsWith("/cliente/");
 }
 
 export function isStandaloneShellRoute(pathname: string): boolean {

@@ -164,6 +164,10 @@ export const defaultRoleDefinitions: ReadonlyArray<
       [PermissionKeys.GROWTH_PLAN_MANAGE, "WORKSPACE"],
       [PermissionKeys.ROADMAP_READ, "WORKSPACE"],
       [PermissionKeys.ROADMAP_MANAGE, "WORKSPACE"],
+      [PermissionKeys.RELATIONSHIP_READ, "WORKSPACE"],
+      [PermissionKeys.RELATIONSHIP_MANAGE, "WORKSPACE"],
+      [PermissionKeys.RELATIONSHIP_TEMPLATES_MANAGE, "WORKSPACE"],
+      [PermissionKeys.RELATIONSHIP_FINANCIAL_READ, "WORKSPACE"],
       [PermissionKeys.GOALS_BACKFILL, "WORKSPACE"],
       [PermissionKeys.FORECAST_READ, "TEAM"],
       [PermissionKeys.FORECAST_SUBMIT, "TEAM"],
@@ -310,6 +314,7 @@ export const defaultRoleDefinitions: ReadonlyArray<
       [PermissionKeys.FORECAST_READ, "OWN"],
       [PermissionKeys.FORECAST_SUBMIT, "OWN"],
       [PermissionKeys.ROADMAP_READ, "WORKSPACE"],
+      [PermissionKeys.RELATIONSHIP_READ, "OWN"],
     ],
   },
   {
@@ -342,6 +347,7 @@ export const defaultRoleDefinitions: ReadonlyArray<
       [PermissionKeys.CALENDAR_CONFLICT_READ, "WORKSPACE"],
       [PermissionKeys.GROWTH_PLAN_READ, "WORKSPACE"],
       [PermissionKeys.ROADMAP_READ, "WORKSPACE"],
+      [PermissionKeys.RELATIONSHIP_READ, "WORKSPACE"],
     ],
   },
 ];

@@ -10,6 +10,7 @@ import { auditOrigins, actorTypes, processViolationSeverities, processViolationS
 import type { CrmMcpIdentity } from "@/modules/crm-mcp/application/crm-mcp-authentication";
 import { readCrmMcpAudit } from "@/modules/crm-mcp/application/crm-mcp-audit";
 import { assertMediaPeriod, listMetaAds, mediaLevels, readMediaFunnel, shapeAcquisitionScreen } from "@/modules/crm-mcp/application/crm-mcp-media";
+import { listRelationships, relationshipAgenda, relationshipDetail, relationshipWeeklyReports } from "@/modules/crm-mcp/application/crm-mcp-relationship";
 import { leadOriginStatuses, listLeadMetaOrigins, listMetaCampaigns, metaPerformanceLevels, readMetaPerformance } from "@/modules/crm-mcp/application/crm-mcp-meta";
 import { readCrmMcpLeadsByTag, readCrmMcpPipelines, readCrmMcpTags, readCrmMcpTeam } from "@/modules/crm-mcp/application/crm-mcp-leads";
 import { financeListSections, readCrmMcpFinanceList, readCrmMcpFinanceReport, readCrmMcpGrowthForecast, readCrmMcpGrowthPlan } from "@/modules/crm-mcp/application/crm-mcp-finance";
@@ -53,7 +54,7 @@ import { ApplicationError } from "@/shared/core/errors/application-error";
 import { logger } from "@/shared/core/logging/logger";
 import { redactTelemetryValue } from "@/shared/core/security/redaction";
 
-export const CRM_MCP_VERSION = "1.7.0";
+export const CRM_MCP_VERSION = "1.8.0";
 const uuid = z.string().uuid();
 const text = z.string().trim().max(200);
 const date = z.iso.date();
@@ -419,6 +420,19 @@ export function createCrmMcpServer(identity: CrmMcpIdentity) {
     code: z.string().trim().min(2).max(20),
   }).strict(), ({ code }) => getRoadmapService().mcpInitiative(context, code));
   add("consultar_marcos_roadmap", "crm:read", "Marcos do roadmap (M1…M5 e checkpoint de abril) com data, dias que faltam, critérios (avaliados pelo KPI quando ligados), status e revisão. Exige roadmap.read.", z.object({}).strict(), () => getRoadmapService().mcpMilestones(context));
+  add("listar_relacionamento", "crm:read", "Clientes > Relacionamento Clientes: quadro de pós-venda com um item por cliente (fase Boas-vindas/Integração/Adoção/Acompanhamento/Renovação/Pausado/Encerrado, etapa, próximo passo e prazo, dono, saúde avaliada e sugerida, pedidos ao cliente e demandas abertas, atrasos, uso do app, fim do contrato). Filtros: fase (WELCOME, INTEGRATION, ADOPTION, ONGOING, RENEWAL, PAUSED, ENDED), filtro (atrasados, risco, esperando_cliente, demandas), busca por nome, donoId. Exige relationship.read; closer vê só os próprios clientes.", z.object({
+    fase: z.enum(["WELCOME", "INTEGRATION", "ADOPTION", "ONGOING", "RENEWAL", "PAUSED", "ENDED"]).optional(),
+    filtro: z.enum(["atrasados", "risco", "esperando_cliente", "demandas"]).optional(), busca: text.optional(), donoId: uuid.optional(),
+  }).strict(), (input) => listRelationships(context, input));
+  add("detalhar_relacionamento_cliente", "crm:read", "Ficha completa de um cliente do Relacionamento (por clienteId, accountId ou nome): situação, plano 30/60/90, atividades abertas, o que pedir ao cliente, demandas abertas, concluídas recentes, uso do app por módulo e por pessoa, respostas do formulário de onboarding, histórico (comentários, resumos do WhatsApp, anotações de reunião, eventos) e relatórios semanais. Exige relationship.read.", z.object({
+    clienteId: uuid.optional(), nome: text.min(2).optional(), incluirConcluidas: z.boolean().optional(),
+  }).strict(), (input) => relationshipDetail(context, input));
+  add("consultar_agenda_relacionamento", "crm:read", "Agenda do pós-venda: atividades atrasadas, próximas (até N dias), o que cobrar dos clientes, integrações (D0) marcadas e renovações em 90 dias. Use somenteMinhas=true para a agenda do membro delegado ou responsavelId para outra pessoa. Exige relationship.read.", z.object({
+    dias: z.number().int().min(1).max(31).default(7), responsavelId: uuid.optional(), somenteMinhas: z.boolean().optional(),
+  }).strict(), (input) => relationshipAgenda(context, input));
+  add("consultar_relatorio_semanal", "crm:read", "Relatório de sexta do Relacionamento: sem cliente, mostra a situação da semana por cliente (não gerado, rascunho, enviado, aberturas pelo cliente); com clienteId ou nome, traz o texto dos últimos relatórios. Os números vêm só do uso real do app (nada inventado). Exige relationship.read.", z.object({
+    clienteId: uuid.optional(), nome: text.min(2).optional(),
+  }).strict(), (input) => relationshipWeeklyReports(context, input));
   add("listar_transcricoes_calls", "crm:read", "Calls de vendas gravadas pelo Fathom (Google Meet) e vinculadas ao lead/reunião: título, vendedor, lead, horário, duração, resumo da call em Markdown, próximos passos, tempo de fala por pessoa (vendedor x cliente, em segundos e %) e como foi vinculada (MEET_URL, SCHEDULE, LEAD_NAME, MANUAL). Não traz a transcrição completa: use consultar_transcricao_call com o id. status: MATCHED (padrão), UNMATCHED (sem lead) ou IGNORED. from/to ISO 8601 filtram pelo início da gravação. Administrador/gestor vê todas; vendedor, as próprias.", z.object({
     from: timestamp.optional(), to: timestamp.optional(), leadId: uuid.optional(), ownerMemberId: uuid.optional(),
     status: z.enum(["MATCHED", "UNMATCHED", "IGNORED"]).optional(),

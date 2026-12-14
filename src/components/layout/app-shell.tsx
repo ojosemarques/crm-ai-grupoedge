@@ -84,10 +84,7 @@ const navigationGroups: ReadonlyArray<Readonly<{
     label: "Clientes",
     items: [
       { href: "/contas", icon: "leads", label: "Clientes e empresas", permission: "accounts.read" },
-      { href: "/onboarding", icon: "pipeline", label: "Onboarding", permission: "onboarding.read" },
-      { href: "/customer-success", icon: "equipe", label: "Sucesso do cliente", permission: "customer_success.read" },
-      { href: "/customer-service", icon: "inbox", label: "Atendimento e satisfação", permission: "customer_service.read" },
-      { href: "/farmer", icon: "receita", label: "Renovações e expansão", permission: "farmer.read" },
+      { href: "/relacionamento", icon: "equipe", label: "Relacionamento Clientes", permission: "relationship.read" },
     ],
   },
   {
@@ -119,7 +116,7 @@ const sections = [
   { key: "work", label: "Trabalho", icon: "meu-dia", paths: ["/meu-dia", "/tempo-real", "/email-agente", "/anuncios", "/oportunidades", "/leads", "/agenda", "/inbox", "/atividades", "/automacoes"] },
   { key: "analytics", label: "Indicadores", icon: "dashboard", paths: ["/dashboard", "/dashboard/anuncios", "/dashboard/prospeccao", "/gestao-equipe", "/metas", "/forecast", "/metricas-receita", "/receita", "/analises"] },
   { key: "finance", label: "Financeiro", icon: "receita", paths: ["/financeiro", "/financeiro/metas", "/financeiro/forecasting", "/financeiro/estrategia", "/pagamentos", "/contratos"] },
-  { key: "customers", label: "Clientes", icon: "leads", paths: ["/contas", "/onboarding", "/customer-success", "/customer-service", "/farmer"] },
+  { key: "customers", label: "Clientes", icon: "leads", paths: ["/contas", "/relacionamento"] },
   { key: "marketing", label: "Marketing", icon: "dashboard", paths: ["/aquisicao/midia", "/formularios", "/aquisicao", "/integracoes/meta-ads", "/integracoes/google-ads", "/integracoes"] },
   { key: "settings", label: "Configurações", icon: "configuracoes", paths: ["/configuracoes", "/administracao", "/auditoria", "/qualidade-dados", "/operacoes", "/privacidade"] },
 ] as const;

@@ -2715,6 +2715,7 @@ model Workspace {
   offerLines                   OfferLine[]
   meetings                     Meeting[]
   fathomRecordings             FathomRecording[]
+  clientRelationships          ClientRelationship[]
   meetingHistory               MeetingHistory[]
   activities                   Activity[]
   tasks                        Task[]
@@ -4075,6 +4076,7 @@ model Account {
   lifecycleBackfillItems LifecycleBackfillItem[]
   conversations          Conversation[]
   phoneCalls             PhoneCall[]
+  clientRelationship     ClientRelationship?
 
   @@unique([workspaceId, id])
   @@index([workspaceId, normalizedName, status, deletedAt])
@@ -16088,4 +16090,240 @@ model RoadmapSnapshot {
   @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, roadmapId, takenAt])
   @@map("roadmap_snapshots")
+}
+
+// Relacionamento Clientes: canal único de pós-venda (onboarding, atividades, pedidos ao cliente, demandas,
+// saúde, relatório semanal e renovação). Tipos e estados em TEXT com CHECK no banco, no padrão do roadmap.
+model ClientRelationship {
+  id                       String    @id @default(uuid()) @db.Uuid
+  workspaceId              String    @db.Uuid
+  accountId                String    @db.Uuid
+  opportunityId            String?   @db.Uuid
+  contractId               String?   @db.Uuid
+  ownerMemberId            String?   @db.Uuid
+  sellerMemberId           String?   @db.Uuid
+  phase                    String    @default("WELCOME")
+  stepLabel                String?
+  saleAt                   DateTime  @db.Timestamptz(3)
+  integrationAt            DateTime? @db.Timestamptz(3)
+  integratedAt             DateTime? @db.Timestamptz(3)
+  renewalAt                DateTime? @db.Timestamptz(3)
+  pausedAt                 DateTime? @db.Timestamptz(3)
+  endedAt                  DateTime? @db.Timestamptz(3)
+  endReason                String?
+  health                   String    @default("UNKNOWN")
+  healthNote               String?
+  healthReviewedAt         DateTime? @db.Timestamptz(3)
+  healthReviewedByMemberId String?   @db.Uuid
+  suggestedHealth          String?
+  suggestedHealthReasons   Json?
+  appAccountRef            String?
+  whatsappGroupName        String?
+  plan30                   String?
+  plan60                   String?
+  plan90                   String?
+  mrrCents                 BigInt    @default(0)
+  nextItemId               String?   @db.Uuid
+  nextItemTitle            String?
+  nextItemDueAt            DateTime? @db.Timestamptz(3)
+  progressDone             Int       @default(0)
+  progressTotal            Int       @default(0)
+  openClientPendingCount   Int       @default(0)
+  openDemandCount          Int       @default(0)
+  overdueCount             Int       @default(0)
+  formTokenHash            String?
+  formTokenExpiresAt       DateTime? @db.Timestamptz(3)
+  formSubmittedAt          DateTime? @db.Timestamptz(3)
+  lastReportSentAt         DateTime? @db.Timestamptz(3)
+  templateVersion          Int       @default(1)
+  revision                 Int       @default(1)
+  createdByActorId         String    @db.Uuid
+  updatedByActorId         String    @db.Uuid
+  createdAt                DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  account   Account                     @relation(fields: [workspaceId, accountId], references: [workspaceId, id], onDelete: Restrict)
+  items     RelationshipItem[]
+  updates   RelationshipUpdate[]
+  reports   RelationshipReport[]
+  usage     RelationshipUsageSnapshot[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, accountId])
+  @@unique([formTokenHash])
+  @@index([workspaceId, phase, nextItemDueAt])
+  @@index([workspaceId, ownerMemberId, phase])
+  @@index([workspaceId, opportunityId])
+  @@map("client_relationships")
+}
+
+model RelationshipItem {
+  id                  String    @id @default(uuid()) @db.Uuid
+  workspaceId         String    @db.Uuid
+  relationshipId      String    @db.Uuid
+  phase               String
+  kind                String
+  title               String
+  description         String?
+  assigneeMemberId    String?   @db.Uuid
+  dueAt               DateTime? @db.Timestamptz(3)
+  status              String    @default("OPEN")
+  required            Boolean   @default(false)
+  templateItemKey     String?
+  sourceKey           String?
+  recurrence          String    @default("NONE")
+  messageTemplate     String?
+  result              String?
+  completedAt         DateTime? @db.Timestamptz(3)
+  completedByMemberId String?   @db.Uuid
+  category            String?
+  priority            String?
+  requestedBy         String?
+  channel             String?
+  position            Int       @default(0)
+  createdByActorId    String    @db.Uuid
+  updatedByActorId    String    @db.Uuid
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt           DateTime? @db.Timestamptz(3)
+
+  relationship ClientRelationship @relation(fields: [workspaceId, relationshipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, relationshipId, sourceKey])
+  @@index([workspaceId, relationshipId, phase, position])
+  @@index([workspaceId, assigneeMemberId, status, dueAt])
+  @@index([workspaceId, status, dueAt])
+  @@map("relationship_items")
+}
+
+model RelationshipUpdate {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  relationshipId String   @db.Uuid
+  kind           String
+  body           String
+  itemId         String?  @db.Uuid
+  authorMemberId String?  @db.Uuid
+  actorId        String   @db.Uuid
+  metadata       Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  relationship ClientRelationship @relation(fields: [workspaceId, relationshipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, relationshipId, createdAt])
+  @@map("relationship_updates")
+}
+
+model RelationshipTemplateItem {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @db.Uuid
+  key             String
+  phase           String
+  kind            String
+  title           String
+  description     String?
+  anchor          String
+  offsetDays      Int
+  required        Boolean   @default(false)
+  defaultAssignee String    @default("OWNER")
+  recurrence      String    @default("NONE")
+  messageTemplate String?
+  position        Int       @default(0)
+  archivedAt      DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, key])
+  @@index([workspaceId, phase, position])
+  @@map("relationship_template_items")
+}
+
+model RelationshipSettings {
+  id                      String    @id @default(uuid()) @db.Uuid
+  workspaceId             String    @unique @db.Uuid
+  defaultOwnerMemberId    String?   @db.Uuid
+  automationsEnabled      Boolean   @default(true)
+  weeklyReportEnabled     Boolean   @default(true)
+  autoCreateSince         DateTime  @db.Timestamptz(3)
+  formTitle               String    @default("Formulário de onboarding")
+  formIntro               String?
+  formQuestions           Json
+  minutesSavedPerAiAction Int       @default(3)
+  templateVersion         Int       @default(1)
+  slackChannel            String?
+  lastSweepAt             DateTime? @db.Timestamptz(3)
+  lastDailyDigestOn       DateTime? @db.Date
+  lastHealthSweepOn       DateTime? @db.Date
+  updatedByActorId        String?   @db.Uuid
+  createdAt               DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@map("relationship_settings")
+}
+
+model RelationshipReport {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @db.Uuid
+  relationshipId  String    @db.Uuid
+  weekStart       DateTime  @db.Date
+  status          String    @default("DRAFT")
+  body            String
+  data            Json
+  highlight       String?
+  sentAt          DateTime? @db.Timestamptz(3)
+  sentByMemberId  String?   @db.Uuid
+  publicTokenHash String?
+  viewCount       Int       @default(0)
+  firstViewedAt   DateTime? @db.Timestamptz(3)
+  lastViewedAt    DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  relationship ClientRelationship @relation(fields: [workspaceId, relationshipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, relationshipId, weekStart])
+  @@unique([publicTokenHash])
+  @@index([workspaceId, weekStart, status])
+  @@map("relationship_reports")
+}
+
+model RelationshipUsageSnapshot {
+  id             String    @id @default(uuid()) @db.Uuid
+  workspaceId    String    @db.Uuid
+  relationshipId String    @db.Uuid
+  day            DateTime  @db.Date
+  lastAccessAt   DateTime? @db.Timestamptz(3)
+  activePeople7  Int       @default(0)
+  activePeople30 Int       @default(0)
+  activeDays7    Int       @default(0)
+  totalPeople    Int       @default(0)
+  modules        Json
+  valueMetrics   Json
+  people         Json
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  relationship ClientRelationship @relation(fields: [workspaceId, relationshipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, relationshipId, day])
+  @@index([workspaceId, day])
+  @@map("relationship_usage_snapshots")
+}
+
+model RelationshipAlert {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid
+  key               String
+  relationshipId    String?  @db.Uuid
+  recipientMemberId String?  @db.Uuid
+  channel           String
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId, createdAt])
+  @@map("relationship_alerts")
 }

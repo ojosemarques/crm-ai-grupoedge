@@ -22,7 +22,8 @@ function isPublicPage(pathname: string): boolean {
     || pathname === "/tempo"
     || pathname === "/tempo-real-publico"
     || pathname === "/f"
-    || pathname.startsWith("/f/");
+    || pathname.startsWith("/f/")
+    || pathname.startsWith("/cliente/");
 }
 
 function isEmbeddablePublicForm(pathname: string): boolean {

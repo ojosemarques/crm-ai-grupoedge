@@ -22,46 +22,27 @@ async function expectNoHorizontalOverflow(page: Page, route: string) {
   expect(dimensions.scrollWidth, `overflow horizontal em ${route}`).toBeLessThanOrEqual(dimensions.clientWidth);
 }
 
-test("expõe a cadeia operacional de entrega, CS e Farmer", async ({ page }) => {
+test("o pós-venda vive em Relacionamento Clientes e as telas antigas redirecionam", async ({ page }) => {
   await login(page);
-
-  await page.goto("/onboarding");
-  await expect(page.getByRole("heading", { name: "Handoff e onboarding", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Indicadores de onboarding" })).toBeVisible();
-  await expect(page.getByText("Passagens comerciais", { exact: true })).toBeVisible();
-  await expect(page.getByText("Onboardings ativos", { exact: false })).toBeVisible();
-
-  await page.goto("/customer-success");
-  await expect(page.getByRole("heading", { name: "Customer Success", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Indicadores da carteira" })).toBeVisible();
-  await expect(page.getByText("Saúde do cliente", { exact: true }).first()).toBeVisible();
-
-  await page.goto("/farmer");
-  await expect(page.getByRole("heading", { name: "Farmer", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Indicadores Farmer" })).toBeVisible();
-  await expect(page.getByText("Taxa de renovação", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Ver histórico" }).first().click();
-  await expect(page.getByText("Histórico e evidências", { exact: true })).toBeVisible();
-});
-
-test("mantém as três jornadas pós-venda utilizáveis em viewport móvel", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await login(page);
-
-  for (const [route, heading] of [
-    ["/onboarding", "Handoff e onboarding"],
-    ["/customer-success", "Customer Success"],
-    ["/farmer", "Farmer"],
-  ] as const) {
-    await page.goto(route, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
-    await expect(page).not.toHaveURL(/\/(login|acesso-negado)/);
-    await expectNoHorizontalOverflow(page, route);
+  await page.goto("/relacionamento");
+  await expect(page.getByRole("heading", { name: "Relacionamento Clientes", level: 1 })).toBeVisible();
+  for (const route of ["/onboarding", "/customer-success", "/customer-service", "/farmer"]) {
+    await page.goto(route);
+    await expect(page).toHaveURL(/\/relacionamento/);
   }
 });
 
+test("Relacionamento Clientes é utilizável em viewport móvel", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.goto("/relacionamento", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Relacionamento Clientes", level: 1 })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/(login|acesso-negado)/);
+  await expectNoHorizontalOverflow(page, "/relacionamento");
+});
+
 test("protege as APIs pós-venda sem sessão", async ({ request }) => {
-  for (const route of ["/api/onboarding", "/api/customer-success", "/api/farmer"]) {
+  for (const route of ["/api/onboarding", "/api/customer-success", "/api/farmer", "/api/relationship"]) {
     const response = await request.get(route);
     const body = await response.json();
     expect(response.status(), route).toBe(401);

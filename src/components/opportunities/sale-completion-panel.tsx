@@ -125,7 +125,7 @@ export function SaleCompletionPanel({ opportunity, sellers, initiallyExpanded = 
     <h3 className="font-semibold" role="status">Venda registrada</h3>
     <p className="text-sm">Cliente, contrato e {completed.invoiceIds.length} recebível(is) registrados. Recebido {currency(completed.receivedCents)}; saldo a receber {currency(completed.outstandingCents)}.</p>
     <ul className="list-disc space-y-1 pl-5 text-sm">{completed.pendingSteps.map((step) => <li key={step}>{step}</li>)}</ul>
-    <nav aria-label="Resultados da venda" className="flex flex-wrap gap-4 text-sm underline"><Link href={`/contas/${completed.accountId}/vendas/${opportunity.id}`}>Conferir venda</Link><Link href="/contratos">Ver contratos</Link><Link href="/financeiro?section=pagar-receber">Ver financeiro</Link>{completed.handoffId ? <Link href="/onboarding">Ver onboarding</Link> : null}</nav>
+    <nav aria-label="Resultados da venda" className="flex flex-wrap gap-4 text-sm underline"><Link href={`/contas/${completed.accountId}/vendas/${opportunity.id}`}>Conferir venda</Link><Link href="/contratos">Ver contratos</Link><Link href="/financeiro?section=pagar-receber">Ver financeiro</Link><Link href="/relacionamento">Ver relacionamento</Link></nav>
   </section>;
   if (!opportunity.canWrite || opportunity.status !== "OPEN") return null;
 
