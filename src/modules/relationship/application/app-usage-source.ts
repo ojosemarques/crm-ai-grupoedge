@@ -80,7 +80,10 @@ export function createPostgresAppUsageSource(connectionString: string | undefine
   const configured = Boolean(connectionString && /^postgres(ql)?:\/\//.test(connectionString));
   async function query<T>(sql: string, params: unknown[]): Promise<T[]> {
     if (!configured) return [];
-    const client = new Client({ connectionString, connectionTimeoutMillis: 8_000, statement_timeout: 25_000, query_timeout: 25_000, ssl: { rejectUnauthorized: false } });
+    // O sslmode da URL faria o pg exigir verificação completa e ignorar a opção ssl abaixo: TLS fica sempre ligado.
+    const url = new URL(connectionString!);
+    url.searchParams.delete("sslmode");
+    const client = new Client({ connectionString: url.toString(), connectionTimeoutMillis: 8_000, statement_timeout: 25_000, query_timeout: 25_000, ssl: { rejectUnauthorized: false } });
     await client.connect();
     try {
       const result = await client.query(sql, params);
