@@ -35,4 +35,14 @@ describe("agenda pública", () => {
   it("não oferece um horário que já começou", () => {
     expect(publicAgendaWindow(new Date("2026-11-09T12:00:00Z")).slots[0]?.hour).toBe(10);
   });
+
+  it("não atravessa o recesso de fim de ano e reabre em 04/01", () => {
+    expect(publicAgendaWindow(new Date("2026-12-14T11:00:00Z")).days).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
+    expect(publicAgendaWindow(new Date("2026-12-15T11:00:00Z")).days).toEqual(["2026-12-15", "2026-12-16"]);
+    expect(publicAgendaWindow(new Date("2026-12-16T11:00:00Z")).days).toEqual(["2026-12-16"]);
+    const closed = publicAgendaWindow(new Date("2026-12-22T11:00:00Z"));
+    expect(closed.days).toEqual([]);
+    expect(closed.slots).toEqual([]);
+    expect(publicAgendaWindow(new Date("2027-01-04T11:00:00Z")).days).toEqual(["2027-01-04", "2027-01-05", "2027-01-06"]);
+  });
 });

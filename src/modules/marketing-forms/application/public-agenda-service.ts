@@ -344,6 +344,7 @@ async function listOpenSlots(
   { today, days, slots }: ReturnType<typeof publicAgendaWindow>,
   options: { ownerMemberId?: string; excludeMeetingId?: string; rescheduling?: boolean } = {},
 ) {
+  if (!slots.length) return { today, days, booked: false, rescheduling: options.rescheduling ?? false, slots: [] };
   const start = slots[0]!.startsAt;
   const end = slots.at(-1)!.endsAt;
   const sellers = await googleAvailability(workspaceId, start, end, options.ownerMemberId);
