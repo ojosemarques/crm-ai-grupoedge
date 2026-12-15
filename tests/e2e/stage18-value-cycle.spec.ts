@@ -41,8 +41,8 @@ test("Relacionamento Clientes é utilizável em viewport móvel", async ({ page 
   await expectNoHorizontalOverflow(page, "/relacionamento");
 });
 
-test("protege as APIs pós-venda sem sessão", async ({ request }) => {
-  for (const route of ["/api/onboarding", "/api/customer-success", "/api/farmer", "/api/relationship"]) {
+test("protege a API do Relacionamento sem sessão", async ({ request }) => {
+  for (const route of ["/api/relationship"]) {
     const response = await request.get(route);
     const body = await response.json();
     expect(response.status(), route).toBe(401);

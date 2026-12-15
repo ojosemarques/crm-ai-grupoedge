@@ -68,7 +68,7 @@ O aceite humano continua obrigatório nas mudanças de responsabilidade e nas de
 
 ## Evidência técnica
 
-- Integração de aceite: `tests/integration/stage18-value-cycle.integration.test.ts`.
+- Integração de aceite: substituída em 14/12/2026 por `tests/integration/relationship.integration.test.ts` (Relacionamento Clientes).
 - Jornada web e móvel: `tests/e2e/stage18-value-cycle.spec.ts`.
 - Suítes de base: contratos comerciais, onboarding, Customer Success e Farmer.
 

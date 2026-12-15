@@ -68,7 +68,8 @@ export function createStage16MetricsService(options: Options) {
     });
 
     const contracts = await options.database.commercialContract.findMany({ where: { workspaceId: context.workspaceId, ...(memberIds ? { ownerMemberId: { in: memberIds } } : {}), status: "ACCEPTED", acceptedAt: { gte: parsed.data.from, lt: asOf }, currentVersionId: { not: null } }, select: { id: true, currentVersionId: true } });
-    const completedOnboarding = await options.database.onboardingCase.findMany({ where: { workspaceId: context.workspaceId, ...(memberIds ? { ownerMemberId: { in: memberIds } } : {}), status: "COMPLETED", completedAt: { gte: parsed.data.from, lt: asOf } }, select: { contractId: true } });
+    // Onboarding concluído = integração (D0) feita no Relacionamento Clientes.
+    const completedOnboarding = (await options.database.clientRelationship.findMany({ where: { workspaceId: context.workspaceId, ...(memberIds ? { ownerMemberId: { in: memberIds } } : {}), integratedAt: { gte: parsed.data.from, lt: asOf }, contractId: { not: null } }, select: { contractId: true } })).flatMap((row) => row.contractId ? [{ contractId: row.contractId }] : []);
     const deliveryContracts = completedOnboarding.length ? await options.database.commercialContract.findMany({ where: { workspaceId: context.workspaceId, id: { in: completedOnboarding.map((row) => row.contractId) }, currentVersionId: { not: null } }, select: { id: true, currentVersionId: true } }) : [];
     const allContracts = new Map([...contracts, ...deliveryContracts].map((row) => [row.id, row]));
     const versionIds = [...new Set([...allContracts.values()].flatMap((row) => row.currentVersionId ? [row.currentVersionId] : []))];
@@ -107,7 +108,7 @@ export function createStage16MetricsService(options: Options) {
       financial: buildFinancialMetrics(financialFacts),
       ...buildCostAndSampleQuality(cost, cadenceFacts),
       goalsAndForecast: forecast.current,
-      definitions: { icpCohort: "Segmento e porte persistidos da conta; SEM_CONTA quando ausente.", deliveredService: "Linhas de implementação, projeto ou serviço de contrato aceito cujo onboarding foi concluído no período.", received: "Pagamentos confirmados no período líquidos de reversões no mesmo corte.", sampleQuality: "Cobertura explícita; ausência de denominador permanece null." },
+      definitions: { icpCohort: "Segmento e porte persistidos da conta; SEM_CONTA quando ausente.", deliveredService: "Linhas de implementação, projeto ou serviço de contrato aceito cuja integração (D0) foi feita no Relacionamento Clientes no período.", received: "Pagamentos confirmados no período líquidos de reversões no mesmo corte.", sampleQuality: "Cobertura explícita; ausência de denominador permanece null." },
     };
   }
 

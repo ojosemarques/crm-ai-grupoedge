@@ -47,12 +47,10 @@ export type AccountDetail = Readonly<{
   contracts: readonly Readonly<{ id: string; number: string; status: string; acceptedAt: string | null }> [];
   subscriptions: readonly Readonly<{ id: string; number: string; status: string; mrrCents: string }> [];
   invoices: readonly Readonly<{ id: string; number: string; status: string; totalCents: string; dueAt: string }> [];
-  onboarding: readonly Readonly<{ id: string; status: string; nextAction: string; nextActionAt: string; href: string }> [];
-  customerSuccess: readonly Readonly<{ id: string; state: string; nextAction: string | null; nextActionAt: string | null }> [];
-  requests: readonly Readonly<{ id: string; subject: string; status: string; priority: string; href: string }> [];
-  renewals: readonly Readonly<{ id: string; status: string; risk: string; targetDate: string; href: string }> [];
-  expansionSignals: number;
-  churnEvents: number;
+  /** Pós-venda no Relacionamento Clientes (null sem linha no quadro ou sem relationship.read para ela). */
+  relationship: Readonly<{ id: string; phase: string; step: string | null; owner: string | null; health: string; nextAction: string | null; nextActionAt: string | null; integrationAt: string | null; integratedAt: string | null; renewalAt: string | null; openDemands: number; waitingOnClient: number; overdue: number; href: string }> | null;
+  /** Demandas e pedidos ao cliente abertos no Relacionamento. */
+  relationshipItems: readonly Readonly<{ id: string; kind: string; title: string; status: string; priority: string | null; dueAt: string | null; href: string }>[];
   timeline: readonly Readonly<{ id: string; type: string; title: string; occurredAt: string; provenance: string; href: string | null }> [];
   timelinePage: number;
   timelinePageSize: number;

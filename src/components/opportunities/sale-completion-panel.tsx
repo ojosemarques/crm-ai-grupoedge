@@ -157,7 +157,7 @@ export function SaleCompletionPanel({ opportunity, sellers, initiallyExpanded = 
           <label className="text-sm">Quem confirmou a venda<input className={inputClass} name="acceptedByName" minLength={2} maxLength={200} required /></label>
           <label className="text-sm">Cargo ou papel<input className={inputClass} name="acceptedByRole" minLength={2} maxLength={200} required /></label>
           <label className="text-sm sm:col-span-2">Descrição da venda<textarea className={inputClass} defaultValue={initialTerms?.description ?? opportunity.interestDescription ?? ""} name="evidenceText" minLength={5} maxLength={2000} required placeholder="Descreva o que foi vendido e onde a venda foi confirmada." /></label>
-          <label className="text-sm">Responsável pelo onboarding (opcional)<select className={inputClass} name="onboardingOwnerMemberId" defaultValue="" disabled={closeOptions?.ownSalesOnly}><option value="">Definir depois</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name}</option>)}</select></label>
+          <label className="text-sm">Responsável pelo pós-venda no Relacionamento (opcional)<select className={inputClass} name="onboardingOwnerMemberId" defaultValue="" disabled={closeOptions?.ownSalesOnly}><option value="">Responsável padrão do Relacionamento</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name}</option>)}</select></label>
           <div className="sm:col-span-2"><Button type="submit" disabled={busy || preview !== null}>{busy ? "Processando…" : "Revisar fechamento"}</Button></div>
         </fieldset>
       </form>

@@ -675,7 +675,9 @@ describe("venda integrada atômica", () => {
     const result = await service.execute(admin, command);
     expect(result).toMatchObject({ replayed: false, paymentReceived: false });
     expect((await database.opportunity.findUniqueOrThrow({ where: { id: input.opportunityId } })).ownerMemberId).toBe(seller.memberId);
-    expect(result).toMatchObject({ handoffId: expect.any(String) });
+    expect(result).toMatchObject({ handoffId: null });
+    const sale = await database.auditLog.findFirstOrThrow({ where: { workspaceId, action: "sale.completed", entityId: input.opportunityId } });
+    expect(sale.metadata).toMatchObject({ relationshipOwnerMemberId: admin.memberId });
     const contract = await database.commercialContract.findFirstOrThrow({ where: { opportunityId: input.opportunityId } });
     expect(contract.status).toBe("ACCEPTED");
     const invoices = await database.invoice.findMany({ where: { contractId: contract.id }, orderBy: { dueAt: "asc" } });

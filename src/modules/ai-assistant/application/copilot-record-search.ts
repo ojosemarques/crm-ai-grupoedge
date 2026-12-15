@@ -5,11 +5,10 @@ import { getAccountService } from "@/modules/accounts/application/account-servic
 import { getOperationalHistoryService } from "@/modules/activities/application/operational-history-service";
 import { copilotRecordQuerySchema, type CopilotRecordQuery, type CopilotRecordResult } from "@/modules/ai-assistant/domain/copilot-record-contracts";
 import { getContractService } from "@/modules/contracts/application/contract-service";
-import { getPostSaleOperatingReviewService } from "@/modules/customer-success/application/post-sale-operating-review-service";
 import { getLeadListService } from "@/modules/leads/application/lead-list-service";
 import { getMediaPerformanceService } from "@/modules/marketing/application/media-performance-service";
 import { getMeetingService } from "@/modules/meetings/application/meeting-service";
-import { getOnboardingService } from "@/modules/onboarding/application/onboarding-service";
+import { getRelationshipService } from "@/modules/relationship/application/relationship-service";
 import { getOpportunityService } from "@/modules/opportunities/application/opportunity-service";
 import { getPaymentService } from "@/modules/payments/application/payment-service";
 import { getRevenueService } from "@/modules/revenue/application/revenue-service";
@@ -24,15 +23,14 @@ const sources = {
   pipeline: getPreSalesPipelineService, database: getDatabaseClient, authorization: getAuthorizationService,
   accounts: getAccountService, operations: getOperationalHistoryService, leads: getLeadListService,
   contracts: getContractService, media: getMediaPerformanceService,
-  meetings: getMeetingService, onboarding: getOnboardingService, opportunities: getOpportunityService,
-  payments: getPaymentService, revenue: getRevenueService, customerSuccess: getPostSaleOperatingReviewService,
+  meetings: getMeetingService, relationship: getRelationshipService, opportunities: getOpportunityService,
+  payments: getPaymentService, revenue: getRevenueService,
 };
 const labels: Record<CopilotRecordQuery["entity"], [string, string, string]> = {
   LEAD: ["leads", "Leads", "/leads"], CUSTOMER: ["clientes", "Clientes", "/contas"], OPPORTUNITY: ["oportunidades", "Negócios", "/oportunidades"],
   TASK: ["tarefas", "Tarefas", "/leads"], INVOICE: ["cobrancas", "Cobranças", "/pagamentos"], SUBSCRIPTION: ["receita", "Assinaturas", "/receita"],
-  EXPENSE: ["despesas", "Despesas", "/financeiro"], CONTRACT: ["contratos", "Contratos", "/contratos"], ONBOARDING: ["onboarding", "Onboarding", "/onboarding"],
+  EXPENSE: ["despesas", "Despesas", "/financeiro"], CONTRACT: ["contratos", "Contratos", "/contratos"], RELATIONSHIP: ["relacionamento", "Relacionamento Clientes", "/relacionamento"],
   MEETING: ["agenda", "Agenda", "/agenda"], AD_PERFORMANCE: ["anuncios", "Anúncios", "/aquisicao/midia"], CATEGORY: ["categorias_financeiras", "Categorias financeiras", "/financeiro"], FINANCIAL_ACCOUNT: ["contas_financeiras", "Contas financeiras", "/financeiro"],
-  CUSTOMER_SUCCESS: ["pos_venda", "Customer Success", "/customer-success"],
 };
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 const json = (value: object): Record<string, unknown> => JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item));
@@ -153,28 +151,17 @@ export function createCopilotRecordSearchService(overrides: Partial<typeof sourc
       const data = await service.contracts().getScreen(context, {});
       return filtered(data.items.map((item) => row(item.id, `${item.contractNumber} · ${item.accountName}`, `/contratos?contractId=${item.id}`, { id: item.id, number: item.contractNumber, accountName: item.accountName, opportunityId: item.opportunityId, opportunityName: item.opportunityName, status: item.status, revision: item.revision, acceptedAt: item.acceptedAt, effectiveStartsAt: item.effectiveStartsAt, effectiveEndsAt: item.effectiveEndsAt, currentVersion: item.currentVersion ? { id: item.currentVersion.id, versionNumber: item.currentVersion.versionNumber, state: item.currentVersion.state, totalCents: item.currentVersion.totalCents, mrrCents: item.currentVersion.mrrCents, tcvCents: item.currentVersion.tcvCents } : null })), "Todos os contratos autorizados; busca por número/cliente/negócio antes da página. Sem HTML assinado ou conteúdo privado de outros módulos.");
     }
-    if (query.entity === "ONBOARDING") {
-      const data = await service.onboarding().screen(context);
-      const accountIds = [...new Set(data.cases.map((item) => item.accountId))];
-      const accounts = accountIds.length ? await service.database().account.findMany({ where: { workspaceId: context.workspaceId, id: { in: accountIds } }, select: { id: true, name: true } }) : [];
-      const names = new Map(accounts.map((item) => [item.id, item.name]));
-      return filtered(data.cases.map((item) => row(item.id, names.get(item.accountId) ?? "Onboarding", `/onboarding?caseId=${item.id}`, { id: item.id, accountId: item.accountId, accountName: names.get(item.accountId) ?? null, status: item.status, ownerMemberId: item.ownerMemberId, targetAt: item.targetAt, nextActionAt: item.nextActionAt, nextActionDescription: item.nextActionDescription, milestones: query.id ? item.milestones.map((milestone) => ({ id: milestone.id, title: milestone.nameSnapshot, status: milestone.status, required: milestone.required, dueAt: milestone.dueAt })) : undefined })), "Todos os casos autorizados no estado atual, com nome do cliente vinculado. Busca antes da página; marcos detalhados ao abrir o ID.");
-    }
-    if (query.entity === "CUSTOMER_SUCCESS") {
-      const permission = service.authorization();
-      await permission.assertAuthorized(context, PermissionKeys.CUSTOMER_SUCCESS_READ, { workspaceId: context.workspaceId, resourceType: "CustomerSuccess", ownerMemberId: context.memberId });
-      if (query.id) {
-        const data = await service.customerSuccess().accountReview(context, query.id);
-        return result([row(data.account.id, data.account.name, `/customer-success?accountId=${data.account.id}`, { id: data.account.id, accountId: data.account.id, name: data.account.name, assignmentId: data.assignment.id, ownerMemberId: data.assignment.ownerMemberId, state: data.assignment.state, nextActionAt: data.assignment.nextActionAt, nextActionDescription: data.assignment.nextActionDescription, adoption: data.adoption, deliverables: data.deliverables, health: data.health, requests: data.requests, risks: data.risks, renewal: data.renewal })], 1, "Revisão canônica de pós-venda da carteira vigente autorizada; ID corresponde ao cliente.");
-      }
-      // The CS screen paginates before exposing names and has no name filter.
-      // Match account names first, then apply its exact per-assignment scope.
-      const accounts = await service.database().account.findMany({ where: { workspaceId: context.workspaceId, deletedAt: null, ...(query.query ? { OR: [{ name: { contains: query.query, mode: "insensitive" as const } }, { legalName: { contains: query.query, mode: "insensitive" as const } }] } : {}) }, select: { id: true, name: true } });
-      const names = new Map(accounts.map((item) => [item.id, item.name]));
-      const candidates = await service.database().customerPortfolioAssignment.findMany({ where: { workspaceId: context.workspaceId, validTo: null, accountId: { in: accounts.map((item) => item.id) } }, orderBy: [{ priority: "asc" }, { nextActionAt: "asc" }, { accountId: "asc" }] });
-      const visible = [];
-      for (const item of candidates) if ((await permission.authorize(context, PermissionKeys.CUSTOMER_SUCCESS_READ, { workspaceId: context.workspaceId, resourceType: "CustomerSuccess", resourceId: item.accountId, ownerMemberId: item.ownerMemberId, teamId: item.teamId, queueId: item.queueId })).allowed) visible.push(item);
-      return result(visible.map((item) => row(item.accountId, names.get(item.accountId)!, `/customer-success?accountId=${item.accountId}`, { id: item.accountId, accountId: item.accountId, name: names.get(item.accountId), assignmentId: item.id, ownerMemberId: item.ownerMemberId, state: item.state, revision: item.revision, nextActionAt: item.nextActionAt, nextActionDescription: item.nextActionDescription })), visible.length, "Todas as carteiras vigentes autorizadas; nome/razão social filtrados na base antes da página, escopo idêntico ao serviço de Customer Success. Abra o ID do cliente para saúde, adoção e entregas.");
+    if (query.entity === "RELATIONSHIP") {
+      // Mesma tela e mesmo escopo do Relacionamento Clientes (relationship.read; closer vê só os próprios clientes).
+      const data = await service.relationship().screen(context, query.id ? { cliente: query.id } : {});
+      const records = data.clients.map((item) => row(item.id, item.name, `/relacionamento?cliente=${item.id}`, {
+        id: item.id, accountId: item.accountId, name: item.name, phase: item.phase, step: item.stepLabel, ownerMemberId: item.ownerMemberId, ownerName: item.ownerName,
+        health: item.health, suggestedHealth: item.suggestedHealth, suggestedHealthReasons: item.suggestedHealthReasons, nextStep: item.nextItemTitle, nextStepDueAt: item.nextItemDueAt,
+        overdue: item.overdueCount, waitingOnClient: item.openClientPendingCount, openDemands: item.openDemandCount, integrationAt: item.integrationAt, integratedAt: item.integratedAt, renewalAt: item.renewalAt,
+        usage: item.usage ? { day: item.usage.day, lastAccessAt: item.usage.lastAccessAt, activePeople7: item.usage.activePeople7, activeDays7: item.usage.activeDays7 } : null,
+        items: query.id && item.id === query.id ? data.items.filter((entry) => entry.relationshipId === item.id && ["OPEN", "IN_PROGRESS", "WAITING_CLIENT"].includes(entry.status)).slice(0, 40).map((entry) => ({ id: entry.id, title: entry.title, kind: entry.kind, status: entry.status, dueAt: entry.dueAt, assigneeName: entry.assigneeName })) : undefined,
+      }));
+      return filtered(records, "Clientes do Relacionamento Clientes (pós-venda) autorizados, no estado atual. Abra o ID para ver as atividades abertas. Uso do app vem da leitura diária; sem leitura é desconhecido, não zero.");
     }
     if (query.entity === "MEETING") {
       if (query.id) {

@@ -277,16 +277,16 @@ describe("ações operacionais do Copilot", () => {
     }
   });
 
-  it("inclui cobranças, receita, onboarding e agenda canônicos com cobertura e permissões explícitas", async () => {
+  it("inclui cobranças, receita, relacionamento e agenda canônicos com cobertura e permissões explícitas", async () => {
     const data = await loadCopilotContext(admin, "Resumo geral do sistema", now());
-    expect(data.sources.map((item) => item.key)).toEqual(expect.arrayContaining(["cobrancas", "receita", "onboarding", "agenda"]));
-    for (const key of ["cobrancas", "receita", "onboarding", "agenda"]) expect(data.sources.find((item) => item.key === key)?.data).toHaveProperty("coverage");
-    const grants = await database.rolePermission.findMany({ where: { workspaceId, roleId: viewer.roleId, permission: { key: { in: [PermissionKeys.ONBOARDING_READ, PermissionKeys.MEETINGS_READ] } } } });
+    expect(data.sources.map((item) => item.key)).toEqual(expect.arrayContaining(["cobrancas", "receita", "relacionamento", "agenda"]));
+    for (const key of ["cobrancas", "receita", "relacionamento", "agenda"]) expect(data.sources.find((item) => item.key === key)?.data).toHaveProperty("coverage");
+    const grants = await database.rolePermission.findMany({ where: { workspaceId, roleId: viewer.roleId, permission: { key: { in: [PermissionKeys.RELATIONSHIP_READ, PermissionKeys.MEETINGS_READ] } } } });
     try {
       await database.rolePermission.deleteMany({ where: { workspaceId, id: { in: grants.map((item) => item.id) } } });
       const denied = await loadCopilotContext(viewer, "Resumo geral do sistema", now());
-      expect(denied.unavailable).toEqual(expect.arrayContaining(["cobrancas", "receita", "onboarding", "agenda"]));
-      expect(denied.sources.some((item) => ["cobrancas", "receita", "onboarding", "agenda"].includes(item.key))).toBe(false);
+      expect(denied.unavailable).toEqual(expect.arrayContaining(["cobrancas", "receita", "relacionamento", "agenda"]));
+      expect(denied.sources.some((item) => ["cobrancas", "receita", "relacionamento", "agenda"].includes(item.key))).toBe(false);
     } finally { await database.rolePermission.createMany({ data: grants }); }
     expect(JSON.stringify(data, (_key, value) => typeof value === "bigint" ? value.toString() : value).length).toBeLessThan(70_000);
   });

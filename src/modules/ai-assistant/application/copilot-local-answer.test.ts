@@ -26,9 +26,9 @@ describe("consulta local sem OpenAI", () => {
 });
 
 it("consulta cadastro e vínculos do cliente sem depender de OpenAI", () => {
-  const result = localCopilotAnswer("Detalhes do cliente Acme", { sources: [{ key: "clientes", label: "Clientes", href: "/contas", data: { total: 1, sampleLimit: 50, clients: [{ name: "Acme", status: "ACTIVE", peopleCount: 2, openOpportunities: 1 }], detail: { name: "Acme", legalName: "Acme Ltda", domain: "acme.example", leads: [{}], onboarding: [{}], requests: [] } } }], unavailable: [] });
+  const result = localCopilotAnswer("Detalhes do cliente Acme", { sources: [{ key: "clientes", label: "Clientes", href: "/contas", data: { total: 1, sampleLimit: 50, clients: [{ name: "Acme", status: "ACTIVE", peopleCount: 2, openOpportunities: 1 }], detail: { name: "Acme", legalName: "Acme Ltda", domain: "acme.example", leads: [{}], relationship: { step: "Integração (D0)", phase: "INTEGRATION" }, relationshipItems: [{}] } } }], unavailable: [] });
   expect(result.answer).toContain("Acme Ltda");
-  expect(result.answer).toContain("1 onboardings");
+  expect(result.answer).toContain("Integração (D0) no Relacionamento, 1 demanda(s)");
   expect(result.answer).toContain("Abra Ações");
   expect(result.links).toEqual([{ label: "Clientes", href: "/contas", entityType: "MODULE" }]);
 });

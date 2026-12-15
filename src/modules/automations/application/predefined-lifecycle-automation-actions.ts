@@ -725,7 +725,7 @@ async function handleOpportunityClosed(
         fromMemberId: opportunity.ownerMemberId,
         toQueueId: queue?.id ?? null,
         status: "REQUESTED",
-        reason: "Preparação futura de onboarding; nenhum onboarding foi executado.",
+        reason: "Venda ganha: o pós-venda segue no Relacionamento Clientes.",
         requestedAt: execution.now,
         createdByActorId: execution.actorId,
         createdAt: execution.now,
@@ -738,15 +738,15 @@ async function handleOpportunityClosed(
     leadId: lead.id,
     opportunityId: opportunity.id,
     recipientIds: [...new Set([opportunity.ownerMemberId, ...(await recipients(transaction, execution.workspaceId, lead, true))])],
-    title: opportunity.status === "WON" ? "Ganho: handoff futuro preparado" : "Perda: nutrição futura sinalizada",
+    title: opportunity.status === "WON" ? "Ganho: cliente segue para o Relacionamento" : "Perda: nutrição futura sinalizada",
     body: opportunity.status === "WON"
-      ? "O handoff foi criado como preparação local; onboarding não foi iniciado."
+      ? "A venda foi ganha. O cliente entra no Relacionamento Clientes com as atividades de boas-vindas."
       : "Cadências incompatíveis foram encerradas. Uma estratégia futura de nutrição exige decisão humana.",
   });
   const refreshed = await getLead(transaction, execution.workspaceId, lead.id);
   const activityId = await appendFact(transaction, execution, refreshed, {
-    subject: opportunity.status === "WON" ? "Automação: handoff futuro preparado" : "Automação: nutrição futura sinalizada",
-    description: opportunity.status === "WON" ? "Preparação simples, sem onboarding automático." : "Sinalização apenas; nenhuma cadência futura foi iniciada.",
+    subject: opportunity.status === "WON" ? "Automação: cliente segue para o Relacionamento" : "Automação: nutrição futura sinalizada",
+    description: opportunity.status === "WON" ? "O pós-venda começa no Relacionamento Clientes." : "Sinalização apenas; nenhuma cadência futura foi iniciada.",
     values: { opportunityId: opportunity.id, status: opportunity.status, cancelledCadences, cancelledCadenceTaskIds: cadenceTasks.map(({ id }) => id), handoffId, notificationIds, futurePreparationOnly: true },
     auditAction: "automation.opportunity.closure_completed",
     opportunityId: opportunity.id,

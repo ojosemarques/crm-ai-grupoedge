@@ -408,7 +408,7 @@ describe("CRM-23 — cadências, reuniões, estagnação e encerramento", () => 
     const won = await createClosed("WON");
     expect(await database.customerHandoff.count({ where: { workspaceId, opportunityId: lost.opportunityId } })).toBe(0);
     const handoff = await database.customerHandoff.findFirstOrThrow({ where: { workspaceId, opportunityId: won.opportunityId } });
-    expect(handoff.reason).toContain("futura");
+    expect(handoff.reason).toContain("Relacionamento");
     expect(await database.activity.count({ where: { workspaceId, leadId: { in: [lost.leadId, won.leadId] }, automationRunId: { not: null } } })).toBeGreaterThanOrEqual(2);
   });
 

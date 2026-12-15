@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader, Surface } from "@/components/ui/surface";
 
-const labels: Record<HomeViewKey, string> = { SDR: "SDR", CLOSER: "Closer", FARMER: "Farmer", CUSTOMER_SUCCESS: "Customer Success", MANAGER: "Gestão", ADMIN: "Administração" };
+const labels: Record<HomeViewKey, string> = { SDR: "SDR", CLOSER: "Closer", MANAGER: "Gestão", ADMIN: "Administração" };
 const urgency = { CRITICAL: "Crítico", ATTENTION: "Atenção", NORMAL: "Programado" } as const;
 
 export function RoleHomeView({ screen }: Readonly<{ screen: RoleHomeScreen }>) {

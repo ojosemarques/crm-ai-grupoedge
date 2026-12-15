@@ -44,7 +44,7 @@ test("admin cria empresas, compartilha acesso, troca contexto e mantém módulos
   await page.getByRole("button", { name: `Entrar em ${name}`, exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("link", { name: "Trocar empresa" })).toContainText(name);
-  for (const path of ["/api/leads", "/api/finance", "/api/marketing/performance", "/api/onboarding"]) {
+  for (const path of ["/api/leads", "/api/finance", "/api/marketing/performance", "/api/relationship"]) {
     const response = await page.request.get(path); expect(response.status(), path).toBe(200);
     expect(await response.text()).not.toContain("Marina Ribeiro");
   }

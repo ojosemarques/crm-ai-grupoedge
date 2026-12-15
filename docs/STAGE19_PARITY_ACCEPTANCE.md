@@ -201,7 +201,7 @@ suítes anexadas, sem usar mocks como prova de provider:
 
 1. inbound → venda Mandato longa → contrato → onboarding → renovação: C01–C04,
    [`contracts-commercial.integration.test.ts`](../tests/integration/contracts-commercial.integration.test.ts),
-   [`stage18-value-cycle.integration.test.ts`](../tests/integration/stage18-value-cycle.integration.test.ts);
+   [`relationship.integration.test.ts`](../tests/integration/relationship.integration.test.ts) (pós-venda no Relacionamento Clientes desde 14/12/2026);
 2. campanha → resposta → handoff: C05–C06, limitada ao simulador local;
 3. agente → humano: C08–C09, limitada ao runtime determinístico e inbox local;
 4. checkout → pagamento → reembolso: C13, limitada ao emissor assinado sintético.

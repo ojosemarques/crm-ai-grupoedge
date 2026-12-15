@@ -5,7 +5,6 @@ import type { AuthenticatedContext } from "@/modules/auth/application/authentica
 import { getFinanceService } from "@/modules/finance/application/finance-service";
 import { getOpportunityService } from "@/modules/opportunities/application/opportunity-service";
 import { getContractService } from "@/modules/contracts/application/contract-service";
-import { getCustomerSuccessService } from "@/modules/customer-success/application/customer-success-service";
 import { getMarketingAttributionService } from "@/modules/marketing/application/marketing-attribution-service";
 import { getMediaPerformanceService } from "@/modules/marketing/application/media-performance-service";
 import { getIntegrationPlatformService } from "@/modules/integrations/application/integration-platform-service";
@@ -15,7 +14,7 @@ import { resolveCopilotPeriod } from "@/modules/ai-assistant/domain/copilot-peri
 import { compactCopilotData, copilotSearchTerms, searchCopilotPages } from "@/modules/ai-assistant/domain/copilot-search";
 import { getPaymentService } from "@/modules/payments/application/payment-service";
 import { getRevenueService } from "@/modules/revenue/application/revenue-service";
-import { getOnboardingService } from "@/modules/onboarding/application/onboarding-service";
+import { getRelationshipService } from "@/modules/relationship/application/relationship-service";
 import { getMeetingService } from "@/modules/meetings/application/meeting-service";
 import { getSdrQueueService } from "@/modules/leads/application/sdr-queue-service";
 import { getDashboardMetricsService } from "@/modules/metrics/application/dashboard-metrics-service";
@@ -51,7 +50,7 @@ export async function loadCopilotContext(context: AuthenticatedContext, message 
       const [all, data] = await Promise.all([service.list(context, { pageSize: 10 }), searchCopilotPages(terms, (search) => service.list(context, { search, pageSize: 20 }), 30)]);
       const matching = data.items.filter((item) => item.name.length > 2 && retrieval.includes(normalized(item.name)));
       const detail = matching.length === 1 ? await getAccountService().get(context, matching[0]!.id) : null;
-      return { total: all.total, sampleLimit: 30, queries: data.queries, truncated: data.truncated, coverage: "Busca por termos antes da paginação; resultados autorizados e deduplicados. Refine nomes ambíguos entre aspas. Total é o cadastro autorizado, não o número de correspondências.", clients: data.items, detail: detail ? { id: detail.id, name: detail.name, legalName: detail.legalName, domain: detail.originalDomain, segment: detail.segment, size: detail.size, status: detail.status, ownership: detail.ownership, leads: detail.leads, onboarding: detail.onboarding, customerSuccess: detail.customerSuccess, requests: detail.requests } : null };
+      return { total: all.total, sampleLimit: 30, queries: data.queries, truncated: data.truncated, coverage: "Busca por termos antes da paginação; resultados autorizados e deduplicados. Refine nomes ambíguos entre aspas. Total é o cadastro autorizado, não o número de correspondências.", clients: data.items, detail: detail ? { id: detail.id, name: detail.name, legalName: detail.legalName, domain: detail.originalDomain, segment: detail.segment, size: detail.size, status: detail.status, ownership: detail.ownership, leads: detail.leads, relationship: detail.relationship, relationshipItems: detail.relationshipItems } : null };
     } }] : []),
     ...(general || terms.length || /tarefa|atividade|prazo|follow.?up|lead/.test(question) ? [{ key: "tarefas", label: "Leads e tarefas", href: "/leads", load: async () => {
       const data = await searchCopilotPages(terms, async (q) => { const screen = await getLeadListService().getScreen(context, { q, pageSize: 20, sort: "nextAction", direction: "asc" }); return { items: screen.list.rows, total: screen.list.total }; }, 30);
@@ -96,10 +95,6 @@ export async function loadCopilotContext(context: AuthenticatedContext, message 
       const rows = terms.length ? data.subscriptions.filter((item) => terms.some((term) => normalized(`${item.accountNameSnapshot} ${item.subscriptionNumber} ${item.productNameSnapshot}`).includes(normalized(term)))) : data.subscriptions;
       return { cutoff: data.cutoff, interval: data.interval, currency: data.currency, formula: data.formula, mrrCents: data.mrrCents.toString(), arrCents: data.arrCents.toString(), netNewMrrCents: data.netNewMrrCents.toString(), movements: data.movements, statusCounts: data.statusCounts, coverage: "MRR e ARR são receita recorrente contratada efetiva no corte, não caixa recebido. Estado das assinaturas é atual; movimentos seguem o intervalo informado.", subscriptions: rows.slice(0, 25).map((item) => ({ id: item.id, number: item.subscriptionNumber, accountId: item.accountId, accountName: item.accountNameSnapshot, status: item.status, currentMrrCents: item.currentMrrCents.toString() })), sampleLimit: 25, truncated: rows.length > 25 };
     } }] : []),
-    ...(general || /onboarding|implantac|handoff|entrega|ativac/.test(question) ? [{ key: "onboarding", label: "Onboarding e entrega", href: "/onboarding", load: async () => {
-      const data = await getOnboardingService().screen(context);
-      return { generatedAt: data.generatedAt, metrics: data.metrics, formulas: data.formulas, coverage: "Casos autorizados no estado atual, priorizados pela próxima ação. Até 20 casos e 10 marcos por caso.", members: data.members.slice(0, 30), cases: data.cases.slice(0, 20).map((item) => ({ id: item.id, accountId: item.accountId, ownerMemberId: item.ownerMemberId, status: item.status, targetAt: item.targetAt, nextActionAt: item.nextActionAt, nextActionDescription: item.nextActionDescription, milestones: item.milestones.slice(0, 10).map((milestone) => ({ id: milestone.id, title: milestone.nameSnapshot, status: milestone.status, required: milestone.required })) })), sampleLimit: 20, truncated: data.cases.length > 20 };
-    } }] : []),
     ...(general || daily || /agenda|reuniao|reunioes|compromisso/.test(question) ? [{ key: "agenda", label: "Agenda de reuniões", href: "/agenda", load: async () => {
       const date = period.assumed ? workspaceDateAt(now, workspace.timeZone) : period.fromDate;
       const service = getMeetingService();
@@ -114,9 +109,11 @@ export async function loadCopilotContext(context: AuthenticatedContext, message 
       const data = await getContractService().getScreen(context, {});
       return { metrics: data.metrics, templates: data.templateVersions, generatedAt: data.generatedAt };
     } },
-    { key: "pos_venda", label: "Customer Success", href: "/customer-success", load: async () => {
-      const data = await getCustomerSuccessService().screen(context);
-      return { metrics: data.metrics, generatedAt: data.generatedAt, formulas: data.formulas, total: data.total, sampleLimit: data.pageSize, clients: data.items.map((item) => ({ name: item.account.name, state: item.state, nextActionAt: item.nextActionAt, health: item.health ? { status: item.health.status, score: item.health.score } : null, adoption: item.operatingReview.adoption, deliverables: item.operatingReview.deliverables, requests: item.operatingReview.requests, result: item.operatingReview.result, renewal: item.operatingReview.renewal })) };
+    { key: "relacionamento", label: "Relacionamento Clientes", href: "/relacionamento", load: async () => {
+      const data = await getRelationshipService().screen(context, {});
+      const rows = terms.length ? data.clients.filter((item) => terms.some((term) => normalized(item.name).includes(normalized(term)))) : data.clients;
+      return { generatedAt: data.now, today: data.today, coverage: "Quadro de pós-venda (onboarding, integração D0, adoção, acompanhamento e renovação) no estado atual, com os clientes autorizados ao seu perfil. Uso do app vem só da leitura diária do app; sem leitura, o uso é desconhecido (não é zero). Lista filtrada por termos da conversa, até 30 clientes.", total: data.clients.length, matchedCount: rows.length, sampleLimit: 30, truncated: rows.length > 30,
+        clients: rows.slice(0, 30).map((item) => ({ id: item.id, name: item.name, phase: item.phase, step: item.stepLabel, nextStep: item.nextItemTitle, nextStepDueAt: item.nextItemDueAt, owner: item.ownerName, health: item.health, suggestedHealth: item.suggestedHealth, suggestedHealthReasons: item.suggestedHealthReasons, overdue: item.overdueCount, waitingOnClient: item.openClientPendingCount, openDemands: item.openDemandCount, integrationAt: item.integrationAt, integratedAt: item.integratedAt, renewalAt: item.renewalAt, lastReportSentAt: item.lastReportSentAt, usage: item.usage ? { day: item.usage.day, lastAccessAt: item.usage.lastAccessAt, activePeople7: item.usage.activePeople7, activeDays7: item.usage.activeDays7 } : null })) };
     } },
     { key: "atribuicao", label: "Atribuição e UTMs", href: "/aquisicao", load: async () => {
       const data = await getMarketingAttributionService().getScreen(context, { periodStart: period.from, periodEnd: period.to });

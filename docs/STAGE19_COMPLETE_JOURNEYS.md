@@ -4,7 +4,7 @@
 
 | Jornada | Prova integrada | Fatos de aceite |
 | --- | --- | --- |
-| Inbound → venda longa → contrato → onboarding → renovação | `stage18-value-cycle.integration.test.ts` e suítes de intake, vendas consultivas e contratos | identidade canônica, oportunidade ganha, contrato aceito, dois planos conciliados, aceite da entrega e renovação em revisão |
+| Inbound → venda longa → contrato → onboarding → renovação | `relationship.integration.test.ts` (Relacionamento Clientes) e suítes de intake, vendas consultivas e contratos | identidade canônica, oportunidade ganha, contrato aceito, dois planos conciliados, aceite da entrega e renovação em revisão |
 | Campanha → resposta → handoff | `stage19-complete-journeys.integration.test.ts` | público congelado e aprovado, tentativa local aceita, resposta recebida ligada ao lead e transferência auditada para fila humana |
 | Agente → humano | `stage19-complete-journeys.integration.test.ts` | versão avaliada e publicada, resposta com base aprovada, pausa quando humano assume e bloqueio de mensagem concorrente |
 | Checkout → pagamento → reembolso | `stage19-complete-journeys.integration.test.ts` | checkout individual, webhooks assinados, replay idempotente, caixa bruto/reembolsado/líquido reconciliado |
@@ -23,7 +23,7 @@
 ## Execução
 
 ```bash
-pnpm test:integration -- tests/integration/stage18-value-cycle.integration.test.ts
+pnpm test:integration -- tests/integration/relationship.integration.test.ts
 pnpm test:integration -- tests/integration/stage19-complete-journeys.integration.test.ts
 pnpm test:e2e -- tests/e2e/stage19-complete-journeys.spec.ts
 ```

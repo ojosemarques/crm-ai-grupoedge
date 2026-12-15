@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const copilotRecordEntities = ["LEAD", "CUSTOMER", "OPPORTUNITY", "TASK", "INVOICE", "SUBSCRIPTION", "EXPENSE", "CONTRACT", "ONBOARDING", "MEETING", "AD_PERFORMANCE", "CATEGORY", "FINANCIAL_ACCOUNT", "CUSTOMER_SUCCESS"] as const;
+export const copilotRecordEntities = ["LEAD", "CUSTOMER", "OPPORTUNITY", "TASK", "INVOICE", "SUBSCRIPTION", "EXPENSE", "CONTRACT", "RELATIONSHIP", "MEETING", "AD_PERFORMANCE", "CATEGORY", "FINANCIAL_ACCOUNT"] as const;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
@@ -42,7 +42,7 @@ export const copilotRecordInputGuide = {
     meaning: "LEAD: entrada; OPPORTUNITY: criação; TASK: prazo; INVOICE: vencimento; EXPENSE: competência, vencimento ou quitação; MEETING: início; AD_PERFORMANCE: período do fato importado.",
   },
   detail: "Use id UUID para abrir registro; não combine id com from/to. TASK mantém leadId obrigatório. AD_PERFORMANCE retorna agrupamentos dimensão/moeda e não aceita id: use query pelo nome.",
-  constraints: "leadId só se aplica a TASK/MEETING. CUSTOMER, SUBSCRIPTION, CONTRACT, ONBOARDING, CUSTOMER_SUCCESS, CATEGORY e FINANCIAL_ACCOUNT não aceitam from/to. CUSTOMER_SUCCESS usa o ID do cliente para abrir a carteira e a revisão de pós-venda. Leituras nunca concedem autorização de escrita; ações exigem nova prévia e confirmação.",
+  constraints: "leadId só se aplica a TASK/MEETING. CUSTOMER, SUBSCRIPTION, CONTRACT, RELATIONSHIP, CATEGORY e FINANCIAL_ACCOUNT não aceitam from/to. RELATIONSHIP é o pós-venda (Relacionamento Clientes): use o ID da linha do Relacionamento para ver as atividades abertas. Leituras nunca concedem autorização de escrita; ações exigem nova prévia e confirmação.",
 } as const;
 export type CopilotRecordResult = {
   entity: CopilotRecordQuery["entity"];

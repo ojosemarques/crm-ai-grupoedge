@@ -9,7 +9,6 @@ import { createContractService } from "@/modules/contracts/application/contract-
 import { createLifecycleService } from "@/modules/lifecycle/application/lifecycle-service";
 import { projectOpportunityOwnership } from "@/modules/lifecycle/application/lifecycle-projection-writer";
 import { recordCommercialMetricFactInTransaction } from "@/modules/metrics/application/commercial-metric-fact-writer";
-import { createOnboardingService } from "@/modules/onboarding/application/onboarding-service";
 import { assertOriginCapability, createOpportunityService } from "@/modules/opportunities/application/opportunity-service";
 import { assertConsultativeSalesGates, assertRequiredStageActivitiesComplete } from "@/modules/opportunities/application/sales-gate-service";
 import { assertPipelineRequiredFields } from "@/modules/pipeline-templates/application/opportunity-required-fields";
@@ -70,14 +69,14 @@ export function createSaleCompletionService(options: { database: PrismaClient; n
     const restricted = await ownSalesOnly(baseAuthorization, context);
     if (restricted && (opportunity.ownerMemberId !== context.memberId || opportunity.lead.ownerMemberId !== context.memberId
       || input.sellerMemberId !== context.memberId || BigInt(input.receivedCents) > 0n || input.onboardingOwnerMemberId)) {
-      fail("Seu perfil pode concluir apenas vendas próprias, sem baixa de recebimentos ou atribuição de onboarding.", "ACCESS_DENIED", 403);
+      fail("Seu perfil pode concluir apenas vendas próprias, sem baixa de recebimentos ou escolha do responsável pelo pós-venda.", "ACCESS_DENIED", 403);
     }
     const authorization = restricted ? completionAuthorization(baseAuthorization, context) : baseAuthorization;
     const required: PermissionKey[] = [PermissionKeys.CONTRACTS_CREATE];
     if (input.sellerMemberId !== opportunity.ownerMemberId) required.push(PermissionKeys.OWNERSHIP_ASSIGN);
     required.push(PermissionKeys.CONTRACTS_DRAFT_WRITE, PermissionKeys.CONTRACTS_ISSUE, PermissionKeys.CONTRACTS_ACCEPT_RECORD, PermissionKeys.REVENUE_MANAGE, PermissionKeys.REVENUE_EVENTS_RECORD, PermissionKeys.PAYMENTS_MANAGE);
     if (BigInt(input.receivedCents) > 0n) required.push(PermissionKeys.FINANCE_MANAGE);
-    if (input.onboardingOwnerMemberId) required.push(PermissionKeys.ONBOARDING_MANAGE);
+    if (input.onboardingOwnerMemberId) required.push(PermissionKeys.RELATIONSHIP_MANAGE);
     for (const key of required) await authorization.assertAuthorized(context, key, resource);
     if (input.customer || !opportunity.accountId || !opportunity.lead.accountId) {
       await authorization.assertAuthorized(context, PermissionKeys.ACCOUNTS_LINK, { workspaceId: context.workspaceId, resourceType: "Account", ownerMemberId: opportunity.ownerMemberId });
@@ -122,11 +121,9 @@ export function createSaleCompletionService(options: { database: PrismaClient; n
       if (!financialAccount) fail("Conta financeira ativa não encontrada.", "FINANCE_ACCOUNT_NOT_FOUND", 404);
     }
     if (input.onboardingOwnerMemberId) {
-      if (!await database.workspaceMember.findFirst({ where: { workspaceId: context.workspaceId, id: input.onboardingOwnerMemberId, status: "ACTIVE", deletedAt: null } })) fail("Responsável de onboarding inválido.");
-      if (!await database.onboardingTemplateVersion.findFirst({ where: { workspaceId: context.workspaceId, status: "PUBLISHED" } })) fail("Publique um modelo de onboarding antes de iniciar o pós-venda.");
+      if (!await database.workspaceMember.findFirst({ where: { workspaceId: context.workspaceId, id: input.onboardingOwnerMemberId, status: "ACTIVE", deletedAt: null } })) fail("Responsável pelo pós-venda inválido.");
     }
     const pendingSteps = [
-      ...(!input.onboardingOwnerMemberId ? ["Defina o responsável do onboarding para iniciar o handoff."] : []),
       ...(BigInt(input.receivedCents) < BigInt(input.totalCents) ? [`Saldo a receber: ${BigInt(input.totalCents) - BigInt(input.receivedCents)} centavos.`] : []),
     ];
     return { opportunity, authorization, offer, seller, template, stage, pendingSteps, customer };
@@ -273,7 +270,7 @@ export function createSaleCompletionService(options: { database: PrismaClient; n
     const payload = saleCompletionSchema.parse(raw);
     const state = await inspect(options.database, context, payload);
     const reviewedPayload = state.customer!.mode === "LINK" ? { ...payload, customer: { mode: "LINK" as const, accountId: state.customer!.accountId! } } : payload;
-    return { payload: reviewedPayload, customer: state.customer!, customerName: state.customer!.name, sellerName: state.seller!.user.displayName, contractTemplateName: state.template!.name, schedule: saleSchedule(payload), pendingSteps: state.pendingSteps!, summary: `${state.opportunity.name}: ${state.customer!.mode === "CREATE" ? "cadastro do cliente, " : state.customer!.mode === "LINK" ? "vínculo ao cliente, " : ""}contrato aceito, venda ganha, MRR, recebíveis e comissão${payload.onboardingOwnerMemberId ? ", handoff de onboarding" : ""}${BigInt(payload.receivedCents) > 0n ? ", com baixa do valor recebido" : ""}.` };
+    return { payload: reviewedPayload, customer: state.customer!, customerName: state.customer!.name, sellerName: state.seller!.user.displayName, contractTemplateName: state.template!.name, schedule: saleSchedule(payload), pendingSteps: state.pendingSteps!, summary: `${state.opportunity.name}: ${state.customer!.mode === "CREATE" ? "cadastro do cliente, " : state.customer!.mode === "LINK" ? "vínculo ao cliente, " : ""}contrato aceito, venda ganha, MRR, recebíveis e comissão${payload.onboardingOwnerMemberId ? ", responsável pelo pós-venda no Relacionamento" : ""}${BigInt(payload.receivedCents) > 0n ? ", com baixa do valor recebido" : ""}.` };
   }
 
   async function execute(context: AuthenticatedContext, raw: unknown) {
@@ -317,7 +314,8 @@ export function createSaleCompletionService(options: { database: PrismaClient; n
         : `${input.durationMonths} mensalidade(s) de ${input.monthlyCents} centavos.`;
       const contract = await contracts.create(context, { opportunityId: input.opportunityId, offerId: state.offer!.id, templateVersionId: input.templateVersionId, billingFrequency: BigInt(input.monthlyCents) > 0n ? "MONTHLY" : "ONE_TIME", durationMonths: input.durationMonths, proposedStartsAt: input.startsAt, proposedEndsAt: endsAt, paymentTerms: `Forma: ${input.paymentMethod}. Condição: ${input.paymentCondition}. Entrada: ${input.upfrontCents} centavos; ${installmentTerms} Recebido no fechamento: ${input.receivedCents} centavos.`, idempotencyKey: `sale:${idempotencyKey}:contract` });
       let subscriptionId: string | null = null;
-      let handoffId: string | null = null;
+      // Pós-venda: o worker do Relacionamento cria o cliente no quadro com o responsável gravado abaixo.
+      const handoffId: string | null = null;
       const invoiceIds: string[] = [];
       const paymentIds: string[] = [];
       if (input.acceptance) {
@@ -356,10 +354,6 @@ export function createSaleCompletionService(options: { database: PrismaClient; n
             }
           }
         }
-        if (input.onboardingOwnerMemberId) {
-          const handoff = await createOnboardingService({ database, now: options.now }).createHandoff(context, { opportunityId: input.opportunityId, ownerMemberId: input.onboardingOwnerMemberId, reason: "Handoff iniciado pelo fechamento integrado confirmado.", idempotencyKey: `sale:${idempotencyKey}:handoff` });
-          handoffId = handoff.id;
-        }
       }
       await syncActiveProspectingCommercialStageInTransaction(tx, context, {
         leadId: state.opportunity.leadId,
@@ -369,7 +363,7 @@ export function createSaleCompletionService(options: { database: PrismaClient; n
       }, now);
       await tx.commission.updateMany({ where: { workspaceId: context.workspaceId, opportunityId: input.opportunityId, contractId: null }, data: { contractId: contract.contractId } });
       const result = { opportunityId: input.opportunityId, accountId, customerCreated: state.customer!.mode === "CREATE", revision: won.revision, contractId: contract.contractId, subscriptionId, invoiceIds, paymentIds, handoffId, pendingSteps: state.pendingSteps!, paymentReceived: paymentIds.length > 0, receivedCents: input.receivedCents, outstandingCents: (BigInt(input.totalCents) - BigInt(input.receivedCents)).toString(), replayed: false };
-      await tx.auditLog.create({ data: { workspaceId: context.workspaceId, actorId: context.actorId, action: "sale.completed", entityType: "Opportunity", entityId: input.opportunityId, occurredAt: now, changes: { totalCents: input.totalCents, monthlyCents: input.monthlyCents, upfrontCents: input.upfrontCents, sellerMemberId: input.sellerMemberId }, metadata: { idempotencyKey, fingerprint, result } } });
+      await tx.auditLog.create({ data: { workspaceId: context.workspaceId, actorId: context.actorId, action: "sale.completed", entityType: "Opportunity", entityId: input.opportunityId, occurredAt: now, changes: { totalCents: input.totalCents, monthlyCents: input.monthlyCents, upfrontCents: input.upfrontCents, sellerMemberId: input.sellerMemberId }, metadata: { idempotencyKey, fingerprint, result, ...(input.onboardingOwnerMemberId ? { relationshipOwnerMemberId: input.onboardingOwnerMemberId } : {}) } } });
       return result;
     }, { isolationLevel: "Serializable", timeout: 60_000 });
   }

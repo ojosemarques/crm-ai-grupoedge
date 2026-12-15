@@ -14,6 +14,6 @@ describe("experiência de workspace", () => {
   it("prioriza risco e prazo de forma determinística", () => expect(rankOperationalActions([action("b", "NORMAL", null), action("a", "CRITICAL", "2026-09-13T10:00:00.000Z"), action("c", "ATTENTION", null)]).map((item) => item.entityId)).toEqual(["a", "c", "b"]));
   it("escolhe visão pelo papel e cai para a primeira autorizada", () => {
     expect(defaultHomeView("sdr", ["SDR"])).toBe("SDR");
-    expect(defaultHomeView("viewer", ["CUSTOMER_SUCCESS", "FARMER"])).toBe("CUSTOMER_SUCCESS");
+    expect(defaultHomeView("viewer", ["MANAGER", "ADMIN"])).toBe("MANAGER");
   });
 });

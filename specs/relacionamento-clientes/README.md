@@ -91,7 +91,7 @@ As etapas 00 a 03 formam o mínimo para o Matheus usar no dia a dia. As etapas 0
 
 ## Status da implementação (14/12/2026)
 
-Todas as etapas 00 a 10 foram implementadas e publicadas juntas. A etapa 11 foi feita em parte (veja abaixo).
+Todas as etapas 00 a 11 foram implementadas e publicadas. A remoção física das tabelas antigas (passo 5 da etapa 11) está na migração `20261214230000_relacionamento_limpeza_legado`, aplicada em produção com confirmação humana (veja abaixo).
 
 | Etapa | Status | Onde está |
 | --- | --- | --- |
@@ -102,15 +102,16 @@ Todas as etapas 00 a 10 foram implementadas e publicadas juntas. A etapa 11 foi 
 | 05 | Feito | Demandas e pedidos ao cliente na ficha (aba Pedidos e demandas) |
 | 06 | Feito no CRM | Leitor `crm_reader` no banco do app + secret `POLITIZAI_APP_USAGE_DATABASE_URL`; vínculo da conta na aba Uso do app |
 | 07 | Feito | Rascunho toda sexta às 8h, edição, cópia, link público `/cliente/relatorio/[token]` com contagem de aberturas |
-| 08 | Feito | MCP do CRM v1.8.0: `listar_relacionamento`, `detalhar_relacionamento_cliente`, `consultar_agenda_relacionamento`, `consultar_relatorio_semanal` (só leitura). Slack: código pronto, liga com o secret `SLACK_BOT_TOKEN` |
+| 08 | Feito | MCP do CRM v1.9.0. Leitura (`crm:read`): `listar_relacionamento`, `detalhar_relacionamento_cliente`, `consultar_agenda_relacionamento`, `consultar_relatorio_semanal`, `consultar_saude_carteira`. Escrita (escopo novo `relationship:write`, RBAC do membro delegado, auditada como `crm.mcp.write`, idempotente por chave): `criar_atividade_relacionamento`, `concluir_atividade_relacionamento`, `registrar_demanda_cliente`, `comentar_relacionamento`. Slack: código pronto, liga com o secret `SLACK_BOT_TOKEN` |
 | 09 | Feito | Kanban (arrastar pede motivo), Calendário, Painel |
 | 10 | Feito | Entrada automática em Renovação a 60 dias do fim, dossiê de valor, "Renovado até" ao voltar para Acompanhamento |
-| 11 | Parcial | Telas antigas (`/onboarding`, `/customer-success`, `/customer-service`, `/farmer`) redirecionam para `/relacionamento`. APIs e tabelas antigas ficaram (vazias em produção) para não quebrar Copilot, métricas e testes; remover numa limpeza futura |
+| 11 | Feito | Fechamento de venda: o responsável escolhido vai para o Relacionamento (sem exigir modelo de onboarding). Telas antigas só redirecionam; APIs, módulos, backfills, seeds, permissões `onboarding.*`, `customer_success.*`, `customer_service.*`, `farmer.*` removidos. Ficha da empresa, Copilot, busca do Copilot, home, fila de atividades e métricas (renovação, churn, entrega) leem o Relacionamento. Migração `20261214230000_relacionamento_limpeza_legado` remove as 42 tabelas antigas (trava se houver linha) |
 
 ### Desvios em relação ao spec
 
-- **Venda → cliente:** o worker cria o cliente no quadro a partir das oportunidades `WON` fechadas depois da ativação (`autoCreateSince`). O fechamento da venda (`sale-completion-service`) não foi alterado, para não arriscar o fluxo de vendas.
+- **Venda → cliente:** o worker cria o cliente no quadro a partir das oportunidades `WON` fechadas depois da ativação (`autoCreateSince`), com o responsável escolhido no fechamento (gravado na auditoria `sale.completed`) ou o padrão. O fechamento não escreve no Relacionamento dentro da transação da venda, para não arriscar o fluxo de vendas.
 - **Formulário:** é nativo do Relacionamento, e não o construtor de formulários do Marketing, para não acoplar com Marketing.
 - **Reuniões:** reuniões do Relacionamento são atividades do tipo Reunião. O CRM não cria `Meeting` (evita os e-mails automáticos da agenda comercial).
-- **Escrita via MCP (D7):** ficou só leitura nesta versão.
+- **`customer_handoffs` fica:** é usado pela pausa humana do construtor de automações e pela automação de ganho/perda, não só pelo pós-venda antigo.
+- **Métricas:** taxa de renovação = saídas de Renovação para Acompanhamento sobre saídas para Acompanhamento ou Encerrado; logo churn = clientes movidos para Encerrado; serviço entregue = integração (D0) feita.
 - **Importação:** clientes antigos entram na fase escolhida. Atividades de fases anteriores e prazos já vencidos ficam como "puladas", não como atraso.

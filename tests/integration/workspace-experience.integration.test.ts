@@ -57,7 +57,7 @@ describe("CRM-58 home por função, busca global e Contact 360", () => {
 
     const adminHome = await service.getHome(admin);
     expect(adminHome.activeView).toBe("ADMIN");
-    expect(adminHome.availableViews).toEqual(expect.arrayContaining(["SDR", "CLOSER", "FARMER", "CUSTOMER_SUCCESS", "MANAGER", "ADMIN"]));
+    expect(adminHome.availableViews).toEqual(expect.arrayContaining(["SDR", "CLOSER", "MANAGER", "ADMIN"]));
     for (const view of adminHome.availableViews) {
       const selected = await service.getHome(admin, { view });
       expect(selected.activeView).toBe(view);

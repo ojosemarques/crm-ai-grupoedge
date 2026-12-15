@@ -185,6 +185,26 @@ describe("Relacionamento Clientes", () => {
     expect((await mcp.listRelationships(closer, {})).clientes).toHaveLength(0);
   });
 
+  it("MCP do CRM escreve no relacionamento (atividade, demanda, conclusão e comentário) só com permissão", async () => {
+    const mcp = await import("@/modules/crm-mcp/application/crm-mcp-relationship");
+    const activity = await mcp.createRelationshipActivity(admin, { nome: "Gabinete Relacionamento A", tipo: "ASK_CLIENT", titulo: "Pedir a lista de assessores via MCP", prazo: "2026-12-18" });
+    expect(activity.atividade).toMatchObject({ titulo: "Pedir a lista de assessores via MCP", tipo: "ASK_CLIENT", status: "OPEN" });
+    const demand = await mcp.registerClientDemand(admin, { nome: "Gabinete Relacionamento A", titulo: "Ajustar o relatório de demandas", categoria: "ADJUSTMENT", prioridade: "HIGH", canal: "WHATSAPP", pedidoPor: "Chefe de gabinete" });
+    expect(demand.demanda).toMatchObject({ tipo: "DEMAND", prioridade: "HIGH", categoria: "ADJUSTMENT" });
+    expect((demand.demanda as unknown as { prazo: string | null }).prazo).not.toBeNull();
+    const done = await mcp.completeRelationshipActivity(admin, { atividadeId: (activity.atividade as { id: string }).id, resultado: "Lista recebida no grupo." });
+    expect(done.atividade).toMatchObject({ status: "DONE", resultado: "Lista recebida no grupo." });
+    const comment = await mcp.commentRelationship(admin, { nome: "Gabinete Relacionamento A", tipo: "WHATSAPP_SUMMARY", texto: "Cliente pediu ajuda com a agenda." });
+    expect(comment.atualizacaoId).toEqual(expect.any(String));
+    const actions = (await db.auditLog.findMany({ where: { workspaceId: admin.workspaceId, actorId: admin.actorId, action: { in: ["relationship.add_item", "relationship.complete_item", "relationship.add_update"] } }, select: { action: true } })).map((row) => row.action);
+    expect(actions.length).toBeGreaterThan(0);
+    await expect(mcp.commentRelationship(closer, { nome: "Gabinete Relacionamento A", tipo: "COMMENT", texto: "Sem acesso" })).rejects.toBeInstanceOf(ApplicationError);
+    await expect(mcp.completeRelationshipActivity(closer, { atividadeId: (demand.demanda as { id: string }).id })).rejects.toBeInstanceOf(ApplicationError);
+    const health = await mcp.relationshipPortfolioHealth(admin, {});
+    expect(health.clientesAtivos).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(health.saudeAvaliada)).toEqual(expect.arrayContaining(["HEALTHY", "ATTENTION", "RISK", "UNKNOWN"]));
+  });
+
   it("histórico é append-only", async () => {
     const update = await db.relationshipUpdate.findFirstOrThrow({ where: { relationshipId: clientId } });
     await expect(db.relationshipUpdate.update({ where: { id: update.id }, data: { body: "alterado" } })).rejects.toThrow();

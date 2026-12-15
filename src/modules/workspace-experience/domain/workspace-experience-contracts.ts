@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const homeViewKeys = ["SDR", "CLOSER", "FARMER", "CUSTOMER_SUCCESS", "MANAGER", "ADMIN"] as const;
+export const homeViewKeys = ["SDR", "CLOSER", "MANAGER", "ADMIN"] as const;
 export type HomeViewKey = (typeof homeViewKeys)[number];
 
 export const homeQuerySchema = z.object({ view: z.enum(homeViewKeys).optional() }).strict();

@@ -821,16 +821,25 @@ export function createRelationshipService(options: Options) {
   // Automações (rodam no tick do worker; cada chamada faz um bloco pequeno e idempotente)
   // -------------------------------------------------------------------------------------------------------
 
+  /** Responsável do pós-venda escolhido no fechamento da venda (gravado na auditoria sale.completed), se ainda ativo. */
+  async function saleOwner(opportunityId: string) {
+    const sale = await db.auditLog.findFirst({ where: { action: "sale.completed", entityType: "Opportunity", entityId: opportunityId }, orderBy: { occurredAt: "desc" }, select: { workspaceId: true, metadata: true } });
+    const memberId = (sale?.metadata as { relationshipOwnerMemberId?: unknown } | null)?.relationshipOwnerMemberId;
+    if (!sale || typeof memberId !== "string") return null;
+    return (await db.workspaceMember.findFirst({ where: { workspaceId: sale.workspaceId, id: memberId, status: "ACTIVE", deletedAt: null }, select: { id: true } }))?.id ?? null;
+  }
+
   async function processNext(): Promise<{ status: string }> {
     const now = options.now();
     const all = await db.relationshipSettings.findMany({ where: { automationsEnabled: true } });
     for (const settings of all) {
-      // A1: venda ganha depois da ativação vira cliente no Relacionamento (sem tocar no fechamento da venda).
-      const pending = await db.opportunity.findFirst({ where: { workspaceId: settings.workspaceId, status: "WON", deletedAt: null, accountId: { not: null }, closedAt: { gte: settings.autoCreateSince }, account: { clientRelationship: null } }, orderBy: { closedAt: "asc" }, select: { accountId: true } });
+      // A1: venda ganha depois da ativação vira cliente no Relacionamento, com o responsável escolhido no fechamento (se houver).
+      const pending = await db.opportunity.findFirst({ where: { workspaceId: settings.workspaceId, status: "WON", deletedAt: null, accountId: { not: null }, closedAt: { gte: settings.autoCreateSince }, account: { clientRelationship: null } }, orderBy: { closedAt: "asc" }, select: { id: true, accountId: true } });
       if (pending?.accountId) {
         await ensureSetup(db, settings.workspaceId);
         const actorId = await systemActorId(db, settings.workspaceId);
-        await db.$transaction((tx) => createRelationshipTx(tx, { workspaceId: settings.workspaceId, accountId: pending.accountId!, actorId, ownerMemberId: settings.defaultOwnerMemberId, reason: "Criado automaticamente pela venda ganha.", now }), { timeout: 30_000 });
+        const ownerMemberId = await saleOwner(pending.id) ?? settings.defaultOwnerMemberId;
+        await db.$transaction((tx) => createRelationshipTx(tx, { workspaceId: settings.workspaceId, accountId: pending.accountId!, actorId, ownerMemberId, reason: "Criado automaticamente pela venda ganha.", now }), { timeout: 30_000 });
         return { status: "CLIENT_CREATED" };
       }
       if (settings.lastSweepAt && now.getTime() - settings.lastSweepAt.getTime() < SWEEP_INTERVAL_MS) continue;

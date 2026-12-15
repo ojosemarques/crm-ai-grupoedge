@@ -15,7 +15,7 @@ test("as superfícies das quatro jornadas permanecem acessíveis em sequência",
   await login(page);
   const routes = [
     ["/leads", "Leads"], ["/pipeline", "Pré-vendas"], ["/contratos", "Contratos comerciais"],
-    ["/onboarding", "Handoff e onboarding"], ["/farmer", "Farmer"], ["/campanhas", "Campanhas de envio"],
+    ["/relacionamento", "Relacionamento Clientes"], ["/campanhas", "Campanhas de envio"],
     ["/inbox", "Atendimento"], ["/agentes", "Construtor de agentes"], ["/pagamentos", "Cobranças e pagamentos"],
   ] as const;
   for (const [route, heading] of routes) {
@@ -28,7 +28,7 @@ test("as superfícies das quatro jornadas permanecem acessíveis em sequência",
 test("jornadas críticas não criam overflow na web móvel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
-  for (const route of ["/onboarding", "/farmer", "/campanhas", "/inbox", "/agentes", "/pagamentos"]) {
+  for (const route of ["/relacionamento", "/campanhas", "/inbox", "/agentes", "/pagamentos"]) {
     await page.goto(route, { waitUntil: "domcontentloaded" });
     const dimensions = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
     expect(dimensions.scrollWidth, route).toBeLessThanOrEqual(dimensions.clientWidth);

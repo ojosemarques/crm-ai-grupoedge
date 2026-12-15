@@ -12,9 +12,9 @@ test("operação integrada expõe módulos e Copilot em desktop e mobile", async
   await expect(page).not.toHaveURL(/\/login/);
   for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    for (const path of ["/financeiro", "/financeiro?section=dre", "/aquisicao/midia", "/onboarding"]) {
+    for (const path of ["/financeiro", "/financeiro?section=dre", "/aquisicao/midia", "/relacionamento"]) {
       await page.goto(path);
-      const title = path.startsWith("/financeiro") ? "Financeiro" : path === "/aquisicao/midia" ? "Mídia paga e performance" : "Handoff e onboarding";
+      const title = path.startsWith("/financeiro") ? "Financeiro" : path === "/aquisicao/midia" ? "Mídia paga e performance" : "Relacionamento Clientes";
       await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
       await expect(page.locator("main[aria-busy=true]")).toHaveCount(0);
       await expect(page.getByText("Algo deu errado", { exact: true })).toHaveCount(0);

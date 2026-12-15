@@ -334,7 +334,7 @@ export function createSalesGateService(options: SalesGateOptions) {
       options.authorization.authorize(context, PermissionKeys.TASKS_READ, resource),
       options.authorization.authorize(context, PermissionKeys.OPPORTUNITIES_READ, resource),
       options.authorization.authorize(context, PermissionKeys.MEETINGS_READ, resource),
-      options.authorization.authorize(context, PermissionKeys.CUSTOMER_SUCCESS_READ, resource),
+      options.authorization.authorize(context, PermissionKeys.RELATIONSHIP_READ, resource),
     ]);
     const decisions = {
       tasks: tasksDecision,
@@ -427,7 +427,7 @@ export function createSalesGateService(options: SalesGateOptions) {
       const href = task.meetingId
         ? `/agenda/reunioes/${task.meetingId}`
         : task.context === "POST_SALE" && task.lead.accountId
-          ? `/customer-success?accountId=${task.lead.accountId}`
+          ? "/relacionamento"
           : task.opportunityId
             ? `/oportunidades?opportunityId=${task.opportunityId}`
             : `/leads/${task.leadId}/historico#tarefas`;

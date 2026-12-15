@@ -34,7 +34,7 @@ beforeAll(async () => {
   const createdBy = { workspaceId, createdByActorId: admin.actorId, updatedByActorId: admin.actorId };
   await database.account.createMany({ data: [...Array.from({ length: 120 }, (_, index) => ({ ...createdBy, name: `Busca ${String(index).padStart(3, "0")}`, normalizedName: `busca ${index}`, origin: "MANUAL" as const })), { ...createdBy, id: customerId, name: "Busca Zzz Alvo", normalizedName: "busca zzz alvo", origin: "MANUAL" }] });
   const customers = await database.account.findMany({ where: { workspaceId, name: { startsWith: "Busca " } }, select: { id: true } });
-  await database.customerPortfolioAssignment.createMany({ data: customers.map((item) => ({ workspaceId, accountId: item.id, ownerMemberId: admin.memberId, reason: "Fixture de busca completa do Copilot", priority: item.id === customerId ? 3 : 1, nextActionDescription: "Revisar saúde do cliente", nextActionAt: new Date(Date.now() + 86_400_000), validFrom: new Date(), idempotencyKey: `copilot-search:${item.id}`, createdByActorId: admin.actorId })) });
+  await database.clientRelationship.createMany({ data: customers.map((item) => ({ workspaceId, accountId: item.id, ownerMemberId: admin.memberId, phase: "ONGOING", saleAt: new Date(), stepLabel: "Acompanhamento", createdByActorId: admin.actorId, updatedByActorId: admin.actorId })) });
   const system = await database.actor.findFirstOrThrow({ where: { workspaceId, type: "SYSTEM" } });
   const intake = await createLeadIntakeService({ database, authorization: createAuthorizationService({ database }), now: () => new Date() }).intake({ channel: "MANUAL", idempotencyKey: `record-search:${randomUUID()}`, fullName: "Lead Busca Autorizada", phone: "+5511998877123", sourceKey: "manual", priorityBandCode: "P1", interestSummary: "Busca de tarefas autorizadas", rawPayload: { test: true } }, { workspaceId, actorId: system.id, actorKey: system.key, actorType: "SYSTEM" });
   if (intake.outcome === "REJECTED") throw new Error(intake.code);
@@ -76,12 +76,14 @@ describe("recuperação paginada autorizada do Copilot", () => {
     await expect(searchCopilotRecords(viewer, { entity: "EXPENSE", id: expenseId })).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it("busca carteira de pós-venda fora da primeira página e abre revisão canônica do cliente", async () => {
-    const first = await searchCopilotRecords(admin, { entity: "CUSTOMER_SUCCESS", pageSize: 25 });
-    expect(first.records.some((item) => item.id === customerId)).toBe(false);
-    const found = await searchCopilotRecords(admin, { entity: "CUSTOMER_SUCCESS", query: "Zzz Alvo" });
-    expect(found).toMatchObject({ total: 1, records: [{ id: customerId, data: { accountId: customerId, state: "ACTIVE" } }] });
-    expect((await searchCopilotRecords(admin, { entity: "CUSTOMER_SUCCESS", id: customerId })).records[0]?.data).toHaveProperty("adoption");
+  it("busca o pós-venda no Relacionamento por nome e abre a linha do cliente", async () => {
+    const all = await searchCopilotRecords(admin, { entity: "RELATIONSHIP", pageSize: 25 });
+    expect(all.total).toBeGreaterThanOrEqual(121);
+    expect(all.hasMore).toBe(true);
+    const found = await searchCopilotRecords(admin, { entity: "RELATIONSHIP", query: "Zzz Alvo" });
+    expect(found).toMatchObject({ total: 1, records: [{ data: { accountId: customerId, phase: "ONGOING" } }] });
+    const relationshipId = found.records[0]!.id;
+    expect((await searchCopilotRecords(admin, { entity: "RELATIONSHIP", id: relationshipId })).records[0]).toMatchObject({ href: `/relacionamento?cliente=${relationshipId}`, data: { name: "Busca Zzz Alvo", items: [] } });
   });
 
   it("nega outro workspace e IDs fora do escopo sem retornar valores ou nomes", async () => {
