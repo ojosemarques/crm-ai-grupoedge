@@ -5,13 +5,13 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { AuthenticatedContext } from "@/modules/auth/application/authenticated-context";
 import { ApplicationError } from "@/shared/core/errors/application-error";
 
-export const crmMcpScopes = ["crm:read", "metrics:read", "audit:read", "operations:read", "integrations:read"] as const;
+export const crmMcpScopes = ["crm:read", "metrics:read", "audit:read", "operations:read", "integrations:read", "relationship:write"] as const;
 export const crmMcpClientSchema = z.object({
   clientId: z.string().regex(/^[a-z0-9][a-z0-9_-]{2,79}$/),
   tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
   workspaceId: z.string().uuid(),
   memberId: z.string().uuid(),
-  scopes: z.array(z.enum(crmMcpScopes)).min(1).max(5),
+  scopes: z.array(z.enum(crmMcpScopes)).min(1).max(6),
   expiresAt: z.string().datetime({ offset: true }),
 }).strict();
 export type CrmMcpClient = z.infer<typeof crmMcpClientSchema>;

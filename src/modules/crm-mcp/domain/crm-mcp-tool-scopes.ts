@@ -22,7 +22,9 @@ export const crmMcpToolScopes: Readonly<Record<string, string>> = Object.freeze(
   consultar_financeiro: "crm:read", listar_financeiro: "crm:read", consultar_metas_financeiras: "crm:read",
   consultar_metas_forecasting: "crm:read", consultar_forecast_semestral: "crm:read",
   consultar_roadmap: "crm:read", listar_iniciativas_roadmap: "crm:read", detalhar_iniciativa_roadmap: "crm:read", consultar_marcos_roadmap: "crm:read",
-  listar_relacionamento: "crm:read", detalhar_relacionamento_cliente: "crm:read", consultar_agenda_relacionamento: "crm:read", consultar_relatorio_semanal: "crm:read",
+  listar_relacionamento: "crm:read", detalhar_relacionamento_cliente: "crm:read", consultar_agenda_relacionamento: "crm:read", consultar_relatorio_semanal: "crm:read", consultar_saude_carteira: "crm:read",
+  criar_atividade_relacionamento: "relationship:write", concluir_atividade_relacionamento: "relationship:write",
+  registrar_demanda_cliente: "relationship:write", comentar_relacionamento: "relationship:write",
   listar_transcricoes_calls: "crm:read", consultar_transcricao_call: "crm:read",
   consultar_logs_operacionais: "operations:read", consultar_alertas_incidentes: "operations:read",
 });

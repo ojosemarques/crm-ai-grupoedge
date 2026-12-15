@@ -35,7 +35,7 @@ export function crmMcpOAuthMetadata(config = getCrmMcpOAuthConfig()) {
   };
 }
 export function crmMcpResourceMetadata(config = getCrmMcpOAuthConfig()) {
-  return { resource: config.resource, authorization_servers: [config.issuer], scopes_supported: [...crmMcpScopes], bearer_methods_supported: ["header"], resource_name: "Grupo Edge CRM — leitura" };
+  return { resource: config.resource, authorization_servers: [config.issuer], scopes_supported: [...crmMcpScopes], bearer_methods_supported: ["header"], resource_name: "Grupo Edge CRM — leitura e Relacionamento" };
 }
 export function crmMcpAuthChallenge(error?: "invalid_token" | "insufficient_scope", scope?: string) {
   const config = getCrmMcpOAuthConfig();

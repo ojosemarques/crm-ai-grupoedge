@@ -139,3 +139,67 @@ export async function relationshipWeeklyReports(context: AuthenticatedContext, i
     }),
   };
 }
+
+export async function relationshipPortfolioHealth(context: AuthenticatedContext, input: { donoId?: string | undefined }) {
+  const screen = await getRelationshipService().screen(context, {});
+  const active = screen.clients.filter((client) => client.phase !== "ENDED" && (!input.donoId || client.ownerMemberId === input.donoId));
+  const count = (pick: (client: Client) => string) => Object.fromEntries(Object.keys(healthLabels).map((health) => [health, active.filter((client) => pick(client) === health).length]));
+  const reasons = new Map<string, number>();
+  for (const client of active) for (const reason of client.suggestedHealthReasons ?? []) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  return {
+    hoje: screen.today, clientesAtivos: active.length,
+    saudeAvaliada: count((client) => client.health), saudeSugerida: count((client) => client.suggestedHealth ?? "UNKNOWN"),
+    divergencias: active.filter((client) => client.suggestedHealth && client.suggestedHealth !== client.health).map((client) => ({ cliente: client.name, clienteId: client.id, avaliada: client.health, sugerida: client.suggestedHealth, motivos: client.suggestedHealthReasons })),
+    motivosMaisComuns: [...reasons.entries()].sort((left, right) => right[1] - left[1]).slice(0, 15).map(([motivo, clientes]) => ({ motivo, clientes })),
+    emRiscoOuAtencao: active.filter((client) => client.health === "RISK" || client.health === "ATTENTION" || client.suggestedHealth === "RISK").map(clientSummary),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Escrita (escopo relationship:write). Passa pelo mesmo serviço da tela: RBAC do membro delegado, dono do
+// cliente e auditoria relationship.* com o ator real. Sem fase, saúde, dono ou dado financeiro (spec 08).
+// ---------------------------------------------------------------------------------------------------------
+type Target = { clienteId?: string | undefined; nome?: string | undefined };
+
+async function resolveTarget(context: AuthenticatedContext, input: Target) {
+  if (!input.clienteId && !input.nome) throw new ApplicationError("Informe clienteId ou nome do cliente.", { code: "CRM_MCP_RELATIONSHIP_TARGET_REQUIRED", statusCode: 400, expose: true });
+  const found = findClient(await getRelationshipService().screen(context, {}), input);
+  if (!found) notFound();
+  return found;
+}
+
+async function itemAfter(context: AuthenticatedContext, relationshipId: string, itemId: string) {
+  const screen = await getRelationshipService().screen(context, { cliente: relationshipId });
+  const item = screen.items.find((row) => row.id === itemId);
+  return item ? itemSummary(item) : { id: itemId };
+}
+
+export async function createRelationshipActivity(context: AuthenticatedContext, input: Target & { tipo: "DO" | "ASK_CLIENT" | "MEETING" | "DELIVERY"; titulo: string; descricao?: string | undefined; responsavelId?: string | undefined; prazo?: string | undefined }) {
+  const client = await resolveTarget(context, input);
+  const result = await getRelationshipService().command(context, {
+    action: "ADD_ITEM", relationshipId: client.id, kind: input.tipo, title: input.titulo, description: input.descricao ?? null,
+    ...(input.responsavelId ? { assigneeMemberId: input.responsavelId } : {}), ...(input.prazo ? { dueAt: input.prazo } : {}),
+  }) as { itemId?: string };
+  return { ok: true, cliente: client.name, clienteId: client.id, atividade: result.itemId ? await itemAfter(context, client.id, result.itemId) : null };
+}
+
+export async function registerClientDemand(context: AuthenticatedContext, input: Target & { titulo: string; descricao?: string | undefined; categoria: "QUESTION" | "ADJUSTMENT" | "APP_PROBLEM" | "NEW_REQUEST" | "OTHER"; prioridade: "LOW" | "NORMAL" | "HIGH" | "URGENT"; pedidoPor?: string | undefined; canal: "WHATSAPP" | "MEETING" | "CALL" | "EMAIL" | "OTHER"; responsavelId?: string | undefined; prazo?: string | undefined }) {
+  const client = await resolveTarget(context, input);
+  const result = await getRelationshipService().command(context, {
+    action: "ADD_ITEM", relationshipId: client.id, kind: "DEMAND", title: input.titulo, description: input.descricao ?? null,
+    category: input.categoria, priority: input.prioridade, channel: input.canal, requestedBy: input.pedidoPor ?? null,
+    ...(input.responsavelId ? { assigneeMemberId: input.responsavelId } : {}), ...(input.prazo ? { dueAt: input.prazo } : {}),
+  }) as { itemId?: string };
+  return { ok: true, cliente: client.name, clienteId: client.id, demanda: result.itemId ? await itemAfter(context, client.id, result.itemId) : null };
+}
+
+export async function completeRelationshipActivity(context: AuthenticatedContext, input: { atividadeId: string; resultado?: string | undefined }) {
+  const result = await getRelationshipService().command(context, { action: "COMPLETE_ITEM", itemId: input.atividadeId, result: input.resultado ?? null }) as { relationshipId?: string; itemId?: string };
+  return { ok: true, atividade: result.relationshipId ? await itemAfter(context, result.relationshipId, input.atividadeId) : { id: input.atividadeId } };
+}
+
+export async function commentRelationship(context: AuthenticatedContext, input: Target & { tipo: "COMMENT" | "WHATSAPP_SUMMARY" | "MEETING_NOTE"; texto: string }) {
+  const client = await resolveTarget(context, input);
+  const result = await getRelationshipService().command(context, { action: "ADD_UPDATE", relationshipId: client.id, kind: input.tipo, body: input.texto }) as { updateId?: string };
+  return { ok: true, cliente: client.name, clienteId: client.id, atualizacaoId: result.updateId ?? null };
+}

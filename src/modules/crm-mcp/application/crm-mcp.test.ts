@@ -119,16 +119,26 @@ describe("CRM MCP authentication boundary", () => {
 describe("CRM MCP protocol and read tools", () => {
   it("completes the MCP initialize handshake", async () => {
     const response = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    expect(response.result.serverInfo).toEqual({ name: "Grupo Edge CRM", version: "1.8.0" });
+    expect(response.result.serverInfo).toEqual({ name: "Grupo Edge CRM", version: "1.9.0" });
   });
-  it("lists 64 read-only tools and valid JSON schemas", async () => {
+  it("lists read tools plus the four Relacionamento write tools, all with valid JSON schemas", async () => {
     const response = await rpc("tools/list");
-    expect(response.result.tools).toHaveLength(68);
+    expect(response.result.tools).toHaveLength(73);
+    const writes = ["criar_atividade_relacionamento", "concluir_atividade_relacionamento", "registrar_demanda_cliente", "comentar_relacionamento"];
     for (const tool of response.result.tools) {
-      expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(tool.annotations).toMatchObject({ readOnlyHint: !writes.includes(tool.name), destructiveHint: false });
       expect(tool.inputSchema.type).toBe("object");
       expect(tool.inputSchema.additionalProperties).toBe(false);
     }
+  });
+  it("hides Relacionamento write tools without the relationship:write scope", async () => {
+    const response = await rpc("tools/list", {}, identity.scopes.filter((scope) => scope !== "relationship:write"));
+    const names = response.result.tools.map((tool: { name: string }) => tool.name);
+    expect(names).toContain("detalhar_relacionamento_cliente");
+    expect(names).not.toContain("criar_atividade_relacionamento");
+    expect(names).not.toContain("registrar_demanda_cliente");
+    const denied = await rpc("tools/call", { name: "comentar_relacionamento", arguments: { nome: "Cliente", texto: "x" } }, ["crm:read"]);
+    expect(denied.error ?? denied.result?.isError).toBeTruthy();
   });
   it("reads acquisition from the canonical media service with a bounded local period", async () => {
     mocks.media.mockResolvedValue({ totals: { spendCents: 1250, clicks: 10 }, metrics: [{ key: "cpc", value: 125 }] });
