@@ -44,12 +44,13 @@ etapa lint pnpm lint &
 ) &
 wait
 etapa build env NODE_OPTIONS=--max-old-space-size=4096 pnpm build && etapa tela pnpm ci:smoke
+etapa cloudflare env CLOUDFLARE_HYPERDRIVE_ID=00000000000000000000000000000000 pnpm build:vinext
 pnpm db:test:cleanup -- --confirm=DROP_LOCAL_TEST_SCHEMAS >/dev/null 2>&1
 
 falhou=0
 echo "| Etapa | Resultado | Tempo |" >>"$RESUMO"
 echo "|---|---|---|" >>"$RESUMO"
-for nome in segredos tipos testes lint banco auditoria build tela; do
+for nome in segredos tipos testes lint banco auditoria build tela cloudflare; do
   codigo=1 tempo=0
   [ -f "$LOGS/$nome.fim" ] && read -r codigo tempo <"$LOGS/$nome.fim"
   if [ "$codigo" -eq 0 ]; then

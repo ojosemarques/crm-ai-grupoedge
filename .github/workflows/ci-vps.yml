@@ -1,4 +1,4 @@
-name: CI enxuto (VPS)
+name: CI enxuto
 
 on:
   pull_request:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   verificar:
     name: Verificação completa
-    runs-on: [self-hosted, vps]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -30,4 +30,9 @@ jobs:
         with:
           node-version: 22.23.4
       - run: pnpm install --frozen-lockfile
+      - name: PostgreSQL 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-17 >/dev/null
+          echo /usr/lib/postgresql/17/bin >>"$GITHUB_PATH"
       - run: pnpm ci:vps

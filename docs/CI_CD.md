@@ -1,7 +1,8 @@
 # CI/CD do CRM Politizai
 
-> Desde 24/12/2026 o CI automático é `.github/workflows/ci-vps.yml`: roda `scripts/ci-vps.sh` na VPS, com o PostgreSQL
-> efêmero dentro do próprio trabalho, sem gastar minutos do GitHub. Ele só avisa. O workflow `CI` abaixo virou o gate
+> Desde 24/12/2026 o CI automático é `.github/workflows/ci-vps.yml`: roda `scripts/ci-vps.sh`, com o PostgreSQL
+> efêmero dentro do próprio trabalho. Como este repositório é público, usa o runner gratuito do GitHub, nunca a VPS.
+> Ele só avisa. O workflow `CI` abaixo virou o gate
 > manual de release e continua gerando relatório e SBOM.
 
 ## Escopo e invariantes

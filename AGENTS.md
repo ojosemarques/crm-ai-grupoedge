@@ -27,7 +27,8 @@ Monólito modular em `src/modules/<área>`: tela e rota chamam o caso de uso, e 
 ## Verificar
 
 - **Sempre, antes de publicar ou dizer que terminou:** `pnpm verificar:rapido` (tipos, lint, testes ligados à mudança e segredos; cerca de um minuto). Vale também para "direto na main".
-- **Completo:** roda sozinho na VPS (`ci-vps.yml`) em todo push na `main` e em todo PR, com migrations do zero, integrações, build e teste do app. Não espere parado; confira no fim com `gh run list --workflow ci-vps.yml --limit 1` e corrija se ficar vermelho.
+- **Completo:** roda sozinho (`ci-vps.yml`, no runner do GitHub, gratuito porque o repositório é público) em todo push na `main` e em todo PR, com migrations do zero, integrações, build e teste do app. Não espere parado; confira no fim com `gh run list --workflow ci-vps.yml --limit 1` e corrija se ficar vermelho.
+- Repositório público: nunca ligue a VPS como runner aqui, porque um PR de fora rodaria código nela, e nunca publique dado de cliente ou detalhe de infraestrutura.
 - Tela que alguém usa: abra e olhe, em computador e celular.
 - `ci.yml` é o gate manual de release, com relatório e SBOM.
 
